@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070a18">
+  <meta name="description" content="G1209: Eclipse Tachometer — a manual orbital observatory simulation.">
+  <title>G1209: Eclipse Tachometer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="audioManager.js" defer></script>
+  <script src="visualEffects.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="game-container">
+    <canvas id="gameCanvas" aria-hidden="true"></canvas>
+    <div class="scene-vignette" aria-hidden="true"></div>
+
+    <div class="app-shell" id="appShell">
+      <section class="screen home-screen" id="homeScreen" aria-labelledby="gameTitle">
+        <div class="home-content">
+          <p class="observatory-status"><span class="status-light" aria-hidden="true"></span> SOLAR OBSERVATORY <span class="status-divider">/</span> ONLINE</p>
+          <h1 class="game-title" id="gameTitle"><span class="game-title-code">G1209:</span> ECLIPSE TACHOMETER</h1>
+          <p class="game-subtitle">MASTER THE ORBIT. CONTROL THE ENERGY.</p>
+
+          <nav class="menu-grid" aria-label="Main menu">
+            <button class="menu-button menu-button-primary" id="playGameButton" type="button" data-screen="instructionsScreen">
+              <span class="menu-index" aria-hidden="true">01</span>
+              <span class="menu-copy"><span class="menu-label">PLAY GAME</span><span class="menu-note">Review your mission briefing</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+            <button class="menu-button" id="howToPlayButton" type="button" data-screen="instructionsScreen">
+              <span class="menu-index" aria-hidden="true">02</span>
+              <span class="menu-copy"><span class="menu-label">HOW TO PLAY</span><span class="menu-note">Objective &amp; controls</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+            <button class="menu-button" id="demoVideoButton" type="button" data-screen="demoScreen">
+              <span class="menu-index" aria-hidden="true">03</span>
+              <span class="menu-copy"><span class="menu-label">DEMO VIDEO</span><span class="menu-note">Watch the field tutorial</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+            <button class="menu-button" id="levelSelectionButton" type="button" data-screen="levelSelectionScreen">
+              <span class="menu-index" aria-hidden="true">04</span>
+              <span class="menu-copy"><span class="menu-label">LEVEL SELECTION</span><span class="menu-note">Campaign progress &amp; availability</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+            <button class="menu-button" id="settingsButton" type="button" data-screen="settingsScreen">
+              <span class="menu-index" aria-hidden="true">05</span>
+              <span class="menu-copy"><span class="menu-label">SETTINGS</span><span class="menu-note">Sound &amp; display</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+            <button class="menu-button menu-button-credits" id="creditsButton" type="button" data-screen="creditsScreen">
+              <span class="menu-index" aria-hidden="true">06</span>
+              <span class="menu-copy"><span class="menu-label">CREDITS</span><span class="menu-note">Project details &amp; acknowledgements</span></span>
+              <span class="menu-arrow" aria-hidden="true"></span>
+            </button>
+          </nav>
+
+          <p class="home-footer"><span aria-hidden="true">✦</span> OBSERVATORY SIMULATION READY <span aria-hidden="true">✦</span></p>
+        </div>
+      </section>
+
+      <section class="screen content-screen" id="instructionsScreen" aria-labelledby="instructionsTitle" hidden>
+        <article class="screen-panel instructions-panel">
+          <button class="back-button" id="instructionsBack" type="button" data-home>BACK TO HOME</button>
+          <header class="instructions-hero">
+            <div class="instructions-hero-copy">
+              <p class="screen-kicker">MISSION FIELD GUIDE <span>/</span> 01</p>
+              <p class="instruction-brand">ECLIPSE TACHOMETER</p>
+              <h2 class="screen-title" id="instructionsTitle" tabindex="-1">HOW TO PLAY</h2>
+              <p class="instruction-subtitle">LEARN THE CONTROLS. MASTER THE ORBIT.</p>
+              <p class="instruction-tagline">MASTER THE ORBIT. CONTROL THE ENERGY.</p>
+              <p class="instructions-intro">Learn what to watch, how to plan each adjustment, and how to progress. Speed, direction, and objective verification are always player-controlled.</p>
+            </div>
+            <div class="mission-illustration" aria-hidden="true">
+              <span class="mission-orbit mission-orbit-one"></span>
+              <span class="mission-orbit mission-orbit-two"></span>
+              <span class="mission-orbit-dot"></span>
+              <span class="mission-sun"></span>
+              <span class="mission-gauge">
+                <span class="mission-gauge-tick mission-gauge-tick-one"></span>
+                <span class="mission-gauge-tick mission-gauge-tick-two"></span>
+                <span class="mission-gauge-tick mission-gauge-tick-three"></span>
+                <span class="mission-gauge-needle"></span>
+              </span>
+            </div>
+          </header>
+
+          <section class="instruction-section objective-section" aria-labelledby="objectiveTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">01</span>
+              <div>
+                <p class="screen-kicker">MISSION BRIEFING</p>
+                <h3 class="instruction-section-title" id="objectiveTitle">GAME OBJECTIVE</h3>
+              </div>
+            </div>
+            <div class="objective-layout">
+              <div class="objective-copy">
+                  <p>Solar Calibration activates Flywheel A only. Adjust it manually, enter the 20–70-unit safe range, pass a five-second stability check, and reach the 500-point target.</p>
+                  <p>Verify each objective yourself. Meaningful manual actions and verified objectives earn points; waiting alone earns no points.</p>
+              </div>
+              <ul class="objective-list">
+                <li><span aria-hidden="true">01</span>Control the flywheel speed.</li>
+                <li><span aria-hidden="true">02</span>Keep each tachometer below the redline.</li>
+                <li><span aria-hidden="true">03</span>Monitor the static environmental readouts.</li>
+                <li><span aria-hidden="true">04</span>Manually verify the objective when its conditions are met.</li>
+                <li><span aria-hidden="true">05</span>Complete the mission manually; no other level starts automatically.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="instruction-section" aria-labelledby="controlsTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">02</span>
+              <div>
+                <p class="screen-kicker">PILOT INPUT</p>
+                <h3 class="instruction-section-title" id="controlsTitle">HOW TO CONTROL THE GAME</h3>
+              </div>
+            </div>
+            <p class="instruction-section-note">In Solar Calibration, Flywheel A adjusts by 5 units with Arrow Up/Down; press R to reverse. Flywheel selection and 100-RPM steps remain available in the three-wheel preview. Verify objectives yourself.</p>
+            <div class="instruction-card-grid control-card-grid">
+              <article class="instruction-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">↗</span><span>CONTROL A</span></div>
+                <h4>Increase Speed</h4>
+                <p>Use the assigned increase control to raise the selected flywheel's speed. Make small adjustments instead of increasing speed carelessly.</p>
+              </article>
+              <article class="instruction-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">↘</span><span>CONTROL B</span></div>
+                <h4>Decrease Speed</h4>
+                <p>Use the assigned decrease control to reduce the selected flywheel's speed. Reduce speed when the indicator approaches the redline.</p>
+              </article>
+              <article class="instruction-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">◎</span><span>CONTROL C</span></div>
+                <h4>Select Flywheel</h4>
+                <p>Select the flywheel you want to control. Check its tachometer before making adjustments.</p>
+              </article>
+              <article class="instruction-card tachometer-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">◉</span><span>CONTROL D</span></div>
+                <h4>Monitor Tachometer</h4>
+                <ul class="tachometer-zones">
+                  <li><span class="zone-indicator zone-safe"></span><strong>Green</strong><span>Safe operating range</span></li>
+                  <li><span class="zone-indicator zone-caution"></span><strong>Yellow</strong><span>Caution</span></li>
+                  <li><span class="zone-indicator zone-critical"></span><strong>Red</strong><span>Critical redline warning</span></li>
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          <section class="instruction-section" aria-labelledby="mechanicsTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">03</span>
+              <div>
+                <p class="screen-kicker">OBSERVATORY SYSTEMS</p>
+                <h3 class="instruction-section-title" id="mechanicsTitle">UNDERSTANDING THE GAME MECHANICS</h3>
+              </div>
+            </div>
+            <div class="instruction-card-grid mechanics-card-grid">
+              <article class="instruction-card mechanic-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">☼</span><span>ENVIRONMENT</span></div>
+                <h4>SOLAR PENUMBRA</h4>
+                <p>Level 3 adds a predictable moving solar shadow and pressure cycle. Pressure informs network stability but never changes flywheel speeds automatically.</p>
+              </article>
+              <article class="instruction-card mechanic-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">≈</span><span>ENVIRONMENT</span></div>
+                <h4>TIDAL CURRENTS</h4>
+                <p>The tidal current remains steady during Solar Calibration. Environmental indicators never change Flywheel A automatically.</p>
+              </article>
+              <article class="instruction-card mechanic-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">⦿</span><span>NETWORK</span></div>
+                <h4>COUPLED FLYWHEELS</h4>
+                <p>The three-wheel preview demonstrates network coupling. Solar Calibration activates Flywheel A only; no other speed is changed automatically.</p>
+              </article>
+              <article class="instruction-card mechanic-card redline-card">
+                <div class="instruction-card-topline"><span class="instruction-icon" aria-hidden="true">!</span><span>SAFETY LIMIT</span></div>
+                <h4>REDLINE LIMIT</h4>
+                <p>Every flywheel has a maximum safe operating limit. Keep its tachometer below the redline.</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="instruction-section" aria-labelledby="scoringTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">04</span>
+              <div>
+                <p class="screen-kicker">MANUAL PERFORMANCE</p>
+                <h3 class="instruction-section-title" id="scoringTitle">HOW TO EARN POINTS</h3>
+              </div>
+            </div>
+            <p class="instruction-section-note">Phase 11 awards points only for meaningful manual events. A distinct adjustment that moves a flywheel into its safe range can earn points; adjusting while already safe, repeating a paid transition, waiting, or destabilizing the network does not.</p>
+            <ul class="scoring-principles">
+              <li><span class="instruction-icon" aria-hidden="true">+20</span><span>Move a flywheel into its safe range using a unique manual speed transition.</span></li>
+              <li><span class="instruction-icon" aria-hidden="true">+30</span><span>First caution-to-safe recovery per flywheel; this stacks with +20.</span></li>
+              <li><span class="instruction-icon" aria-hidden="true">+40</span><span>Restore the network to safe status, once per run.</span></li>
+              <li><span class="instruction-icon" aria-hidden="true">+100</span><span>Manually verify one required mission objective.</span></li>
+              <li><span class="instruction-icon" aria-hidden="true">+150</span><span>Complete the level after every required condition is met.</span></li>
+            </ul>
+            <p class="instruction-section-note">Targets for Levels 1–6 are <span id="levelTargetInstructionList">loading</span> points. A target never completes a level automatically; Solar Calibration also requires all other objectives and manual completion verification. Final ratings are based on score versus target: S ≥85%, A ≥70%, B ≥55%, otherwise C.</p>
+          </section>
+
+          <section class="instruction-section" aria-labelledby="challengesTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">05</span>
+              <div>
+                <p class="screen-kicker">ORBITAL MAP</p>
+                <h3 class="instruction-section-title" id="challengesTitle">YOUR SIX CHALLENGES</h3>
+              </div>
+            </div>
+            <p class="instruction-section-note">Complete each available challenge manually to unlock the next. Level 5 requires verified Tidal Reversal completion and keeps session-only results. Level 6 remains locked and is not implemented; no level starts automatically.</p>
+            <div class="challenge-grid" id="instructionLevelGrid" aria-label="Six level challenges"></div>
+          </section>
+
+          <section class="instruction-section operating-rules" aria-labelledby="operatingRulesTitle">
+            <div class="instruction-section-heading">
+              <span class="instruction-section-index">06</span>
+              <div>
+                <p class="screen-kicker">FLIGHT SAFETY</p>
+                <h3 class="instruction-section-title" id="operatingRulesTitle">OPERATING RULES</h3>
+              </div>
+            </div>
+            <ul class="safety-rules">
+              <li>Never ignore the redline warning.</li>
+              <li>Monitor every active flywheel.</li>
+              <li>Make careful adjustments.</li>
+              <li>Observe solar and tidal changes.</li>
+              <li>Complete the required objectives before progressing.</li>
+            </ul>
+          </section>
+
+          <nav class="instruction-actions" aria-label="How to play actions">
+            <button class="instruction-action-button" id="watchDemoFromInstructions" type="button" data-screen="demoScreen">
+              <span class="instruction-action-label">WATCH DEMO</span>
+              <span class="instruction-action-note">Open the Phase 4 tutorial video</span>
+            </button>
+            <button class="instruction-action-button instruction-action-primary" id="startLevelOneButton" type="button" data-screen="levelSelectionScreen">
+              <span class="instruction-action-label">START LEVEL 1</span>
+              <span class="instruction-action-note">Choose the unlocked level, review its briefing, then start manually</span>
+            </button>
+            <button class="instruction-action-button" id="openHudPreviewButton" type="button" data-screen="hudPreviewScreen">
+              <span class="instruction-action-label">PREVIEW GAME HUD</span>
+              <span class="instruction-action-note">View sample interface data only</span>
+            </button>
+          </nav>
+        </article>
+      </section>
+
+      <section class="screen content-screen" id="demoScreen" aria-labelledby="demoTitle" hidden>
+        <article class="screen-panel demo-panel">
+          <button class="back-button" id="demoBack" type="button" data-home>Back to Home</button>
+          <p class="screen-kicker">OBSERVATORY ARCHIVE <span>/</span> 02</p>
+          <h2 class="screen-title" id="demoTitle" tabindex="-1">HOW TO PLAY ECLIPSE TACHOMETER</h2>
+          <p class="screen-lead demo-subtitle">WATCH THE GUIDE. MASTER THE ORBIT.</p>
+
+          <div class="tutorial-layout">
+            <div class="tutorial-main">
+              <div class="video-frame" id="videoFrame" data-video-state="placeholder">
+                <video
+                  id="demoVideo"
+                  preload="none"
+                  playsinline
+                  aria-label="Eclipse Tachometer tutorial video"
+                  data-video-src="assets/videos/eclipse-tachometer-demo.mp4"
+                  data-poster-src="assets/videos/eclipse-tachometer-poster.jpg"
+                  data-video-available="false"
+                  data-poster-available="false"
+                ></video>
+                <div class="video-placeholder" id="videoPlaceholder">
+                  <span class="video-orbit" aria-hidden="true"></span>
+                  <span class="video-placeholder-title">DEMO VIDEO COMING SOON</span>
+                  <span class="video-placeholder-copy">Your mission briefing is ready.</span>
+                  <button class="video-guide-button" id="demoInstructionsButton" type="button" data-screen="instructionsScreen">
+                    OPEN WRITTEN HOW TO PLAY
+                  </button>
+                </div>
+              </div>
+
+              <div class="video-controls" id="videoControls" role="group" aria-label="Video controls" hidden>
+                <div class="video-transport">
+                  <button class="video-control-button play-control" id="videoPlayButton" type="button" data-video-action="toggle" aria-label="Play video" disabled>
+                    <span class="control-play-icon" aria-hidden="true"></span>
+                  </button>
+                  <input id="videoSeek" class="video-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Video progress" disabled>
+                  <span class="video-time"><time id="videoCurrentTime">0:00</time><span aria-hidden="true"> / </span><time id="videoDuration">0:00</time></span>
+                </div>
+                <div class="video-options">
+                  <button class="video-control-button mute-control" id="videoMuteButton" type="button" data-video-action="mute" aria-label="Mute video" aria-pressed="false" disabled>
+                    <span class="control-volume-icon" aria-hidden="true"></span>
+                  </button>
+                  <input id="videoVolume" class="video-volume" type="range" min="0" max="100" value="80" step="1" aria-label="Video volume" disabled>
+                  <button class="video-control-button fullscreen-control" id="videoFullscreenButton" type="button" data-video-action="fullscreen" aria-label="Enter fullscreen" disabled>
+                    <span class="control-fullscreen-icon" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <p class="video-status" id="videoStatus" role="status" aria-live="polite" hidden></p>
+
+              <section class="tutorial-description" aria-labelledby="tutorialDescriptionTitle">
+                <p class="screen-kicker">SIMULATION OVERVIEW</p>
+                <h3 id="tutorialDescriptionTitle">A mission guided by your hands</h3>
+                <p>Eclipse Tachometer is a futuristic 2D observatory simulation game.</p>
+                <p>Control tachometers, manage coupled flywheels, maintain safe RPM levels and overcome changing cosmic conditions.</p>
+                <p>Five levels currently have playable manual missions. Eclipse Master is listed as Level 6, but its gameplay has not been implemented.</p>
+              </section>
+            </div>
+
+            <aside class="chapter-panel" aria-labelledby="chapterListTitle">
+              <p class="screen-kicker">FIELD GUIDE <span>/</span> CHAPTERS</p>
+              <h3 class="chapter-panel-title" id="chapterListTitle">Tutorial chapters</h3>
+              <p class="chapter-note">Select a chapter to read its guide. No timestamps are assigned, so the video will not seek to guessed times.</p>
+              <ol class="chapter-list" id="chapterList">
+                <li><button class="chapter-button" type="button" data-chapter="0" aria-pressed="true"><span>01</span> GAME INTRODUCTION</button></li>
+                <li><button class="chapter-button" type="button" data-chapter="1" aria-pressed="false"><span>02</span> UNDERSTANDING TACHOMETERS</button></li>
+                <li><button class="chapter-button" type="button" data-chapter="2" aria-pressed="false"><span>03</span> MANUAL CONTROLS</button></li>
+                <li><button class="chapter-button" type="button" data-chapter="3" aria-pressed="false"><span>04</span> EARNING POINTS</button></li>
+                <li><button class="chapter-button" type="button" data-chapter="4" aria-pressed="false"><span>05</span> LEVEL PROGRESSION</button></li>
+                <li><button class="chapter-button" type="button" data-chapter="5" aria-pressed="false"><span>06</span> WINNING THE GAME</button></li>
+              </ol>
+              <div class="chapter-detail" id="chapterDetail" aria-live="polite">
+                <p class="chapter-detail-label" id="chapterDetailLabel">CHAPTER 1</p>
+                <p class="chapter-detail-copy" id="chapterDetailCopy">Tour the observatory and learn how coupled flywheels form the orbit-balancing objective.</p>
+              </div>
+            </aside>
+          </div>
+        </article>
+      </section>
+
+      <section class="screen content-screen" id="levelSelectionScreen" aria-labelledby="levelSelectionTitle" hidden>
+        <article class="screen-panel levels-panel">
+          <button class="back-button" id="levelsBack" type="button" data-back>Back to observatory</button>
+          <p class="screen-kicker">ORBITAL MAP <span>/</span> 03</p>
+          <h2 class="screen-title" id="levelSelectionTitle" tabindex="-1">Select a level</h2>
+          <p class="screen-lead">Your manually earned results determine which orbital routes are available.</p>
+          <div class="level-grid" id="levelGrid" aria-label="Six game levels"></div>
+          <p class="level-status" id="levelSelectionStatus" role="status" aria-live="polite">Level 1 is unlocked. Levels 2–6 are locked.</p>
+          <section class="score-history-panel" aria-labelledby="scoreHistoryTitle">
+            <header>
+              <p class="screen-kicker">OPERATOR RECORD</p>
+              <h3 id="scoreHistoryTitle">COMPLETED RUN HISTORY</h3>
+            </header>
+            <ul class="score-history-list" id="scoreHistoryList"></ul>
+            <p class="score-history-status" id="scoreHistoryStatus" role="status" aria-live="polite"></p>
+          </section>
+        </article>
+      </section>
+
+      <section class="screen content-screen" id="levelBriefingScreen" aria-labelledby="levelBriefingTitle" hidden>
+        <article class="screen-panel briefing-panel">
+          <button class="back-button" id="briefingBack" type="button" data-back>Back to level selection</button>
+          <p class="screen-kicker" id="levelBriefingKicker">LEVEL 01 <span>/</span> UNLOCKED</p>
+          <h2 class="screen-title" id="levelBriefingTitle" tabindex="-1">Solar Calibration</h2>
+          <p class="screen-lead" id="levelBriefingDifficulty">Difficulty: EASY · Target score: —</p>
+          <div class="briefing-callout">
+            <span class="callout-mark" id="levelBriefingCalloutNumber" aria-hidden="true">01</span>
+            <div>
+              <h3 id="levelBriefingCalloutTitle">Solar Calibration mission briefing</h3>
+              <p id="levelBriefingIntro">Welcome to Solar Calibration. Your first mission is to operate the observatory's primary flywheel. Learn to control its speed, monitor the tachometer, and maintain a stable operating condition.</p>
+              <p id="levelBriefingDetails">Flywheel A starts at 30 units. Keep it within the safe range of 20–70 units, complete each objective manually, and reach the configured target. A speed at or above 100 units for 4 seconds fails the mission.</p>
+            </div>
+          </div>
+          <section class="level-briefing-locked" id="levelBriefingLockedMessage" aria-labelledby="levelBriefingLockedTitle" hidden>
+            <h3 id="levelBriefingLockedTitle">LEVEL LOCKED</h3>
+            <p id="levelBriefingLockedCopy">Complete Dual Orbit Challenge successfully to unlock Penumbra Shift. Your saved progression is checked before Level 3 can start.</p>
+            <button class="instruction-action-button" type="button" data-screen="levelSelectionScreen">RETURN TO LEVEL SELECTION</button>
+          </section>
+          <button class="instruction-action-button instruction-action-primary briefing-start-button" id="launchLevelButton" type="button" data-game-action="launch-level">
+            <span class="instruction-action-label">START LEVEL</span>
+            <span class="instruction-action-note" id="levelBriefingStartNote">Flywheel A starts only after you confirm</span>
+          </button>
+        </article>
+      </section>
+
+      <section class="screen content-screen hud-screen" id="hudPreviewScreen" aria-labelledby="hudTitle" hidden>
+        <div class="hud-shell">
+          <header class="hud-topbar">
+            <div class="hud-brand">
+              <p class="hud-kicker">OBSERVATORY CONTROL SYSTEM</p>
+              <h2 class="screen-title hud-title" id="hudTitle" tabindex="-1">ECLIPSE TACHOMETER</h2>
+            </div>
+            <div class="hud-level-display">
+              <span class="hud-level-number" id="hudLevelNumber">LEVEL 01 / 06</span>
+              <strong class="hud-level-name" id="hudLevelName">SOLAR CALIBRATION</strong>
+            </div>
+            <nav class="hud-top-actions" aria-label="HUD controls">
+              <button class="hud-top-button hud-environment-button" id="openObservatoryPreview" type="button" data-screen="environmentPreviewScreen" aria-label="Open Observatory control room">OBSERVATORY</button>
+              <button class="hud-top-button" id="pauseHudButton" type="button" data-hud-action="pause" aria-expanded="false" aria-controls="pauseOverlay">PAUSE</button>
+              <button class="hud-top-button" id="hudSettingsButton" type="button" data-screen="settingsScreen">SETTINGS</button>
+              <button class="hud-top-button hud-exit-button" id="exitHudButton" type="button" data-home>EXIT</button>
+            </nav>
+          </header>
+
+          <p class="hud-preview-banner" id="hudModeBanner" role="status">
+            <span class="preview-banner-label" id="hudModeBannerLabel">MANUAL CONTROL MODE</span>
+            <span id="hudModeBannerCopy">Flywheel speed and direction are player-controlled; score and objectives remain preview-only.</span>
+          </p>
+
+          <div class="hud-layout">
+            <section class="hud-panel flywheel-network-panel" aria-labelledby="flywheelNetworkTitle">
+              <header class="hud-panel-heading">
+                <p class="hud-panel-kicker">NETWORK STATUS</p>
+                <h3 id="flywheelNetworkTitle">FLYWHEEL NETWORK</h3>
+                <p id="hudNetworkHelpText">Select a flywheel to view its shared preview state.</p>
+              </header>
+              <div class="flywheel-list" id="flywheelList" role="group" aria-label="Select a flywheel"></div>
+            </section>
+
+            <section class="hud-panel tachometer-panel" aria-labelledby="tachometerPanelTitle">
+              <header class="hud-panel-heading tachometer-heading">
+                <p class="hud-panel-kicker" id="hudTelemetryKicker">SELECTED TELEMETRY / PREVIEW</p>
+                <h3 id="tachometerPanelTitle">TACHOMETER</h3>
+                <p class="selected-flywheel-name" id="selectedFlywheelName" aria-live="polite">FLYWHEEL A</p>
+              </header>
+              <svg class="tachometer-svg" id="tachometerSvg" viewBox="0 0 360 252" role="img" aria-labelledby="tachometerSvgTitle tachometerSvgDescription">
+                <title id="tachometerSvgTitle">Flywheel tachometer preview</title>
+                <desc id="tachometerSvgDescription">A speed scale with safe, caution, and critical zones. Values are demonstration data.</desc>
+                <path class="tachometer-track" d="M56 180 A124 124 0 0 1 304 180"></path>
+                <path class="tachometer-zone tachometer-zone-safe" id="tachometerSafeZone"></path>
+                <path class="tachometer-zone tachometer-zone-caution" id="tachometerCautionZone"></path>
+                <path class="tachometer-zone tachometer-zone-critical" id="tachometerCriticalZone"></path>
+                <g class="tachometer-ticks" id="tachometerTicks" aria-hidden="true"></g>
+                <line class="tachometer-redline-marker" id="tachometerRedlineMarker" x1="0" y1="0" x2="0" y2="0"></line>
+                <g class="tachometer-needle" id="tachometerNeedle">
+                  <line x1="180" y1="180" x2="180" y2="74"></line>
+                </g>
+                <circle class="tachometer-hub" cx="180" cy="180" r="7"></circle>
+                <text class="tachometer-scale-caption" x="180" y="235" text-anchor="middle">SCALE / % REDLINE</text>
+              </svg>
+              <div class="tachometer-readout">
+                <output class="tachometer-speed" id="selectedFlywheelSpeed">1,460</output>
+                <span class="tachometer-unit" id="tachometerSpeedUnit">RPM</span>
+              </div>
+              <div class="tachometer-limits">
+                <span id="selectedSafeRange">SAFE RANGE 900–1,850 RPM</span>
+                <span id="selectedRedline">REDLINE 2,600 RPM</span>
+              </div>
+              <p class="tachometer-direction" id="selectedFlywheelDirection">ROTATION · CLOCKWISE</p>
+              <p class="tachometer-status" id="selectedFlywheelStatus" data-status="safe" aria-live="polite">SAFE</p>
+              <div class="tachometer-legend" aria-label="Tachometer status zones">
+                <span><i class="legend-dot legend-safe"></i>GREEN · SAFE</span>
+                <span><i class="legend-dot legend-caution"></i>YELLOW · CAUTION</span>
+                <span><i class="legend-dot legend-critical"></i>RED · CRITICAL</span>
+              </div>
+            </section>
+
+            <section class="hud-panel objectives-panel" aria-labelledby="missionObjectivesTitle">
+              <header class="hud-panel-heading">
+                <p class="hud-panel-kicker" id="hudMissionKicker">LEVEL 01 / PREVIEW</p>
+                <h3 id="missionObjectivesTitle">MISSION OBJECTIVES</h3>
+              </header>
+              <div class="hud-objective-copy">
+                <p class="hud-label">CURRENT LEVEL OBJECTIVE</p>
+                <p id="hudObjectivePreviewText">Keep every flywheel below its redline while responding to environmental changes.</p>
+              </div>
+              <div class="hud-score-summary">
+                <div>
+                  <span class="hud-label">CURRENT SCORE</span>
+                  <strong id="hudCurrentScore">250</strong>
+                </div>
+                <div>
+                  <span class="hud-label">TARGET SCORE</span>
+                  <strong id="hudTargetScore">500</strong>
+                </div>
+                <div>
+                  <span class="hud-label">REMAINING POINTS</span>
+                  <strong id="hudRemainingPoints">250</strong>
+                </div>
+                <div>
+                  <span class="hud-label">PERFORMANCE RATING</span>
+                  <strong id="hudPerformanceRating">PREVIEW</strong>
+                </div>
+              </div>
+              <div class="score-progress-track" id="scoreProgress" data-progress-state="developing" role="progressbar" aria-label="Preview score progress" aria-valuemin="0" aria-valuemax="500" aria-valuenow="250">
+                <span class="score-progress-fill" id="scoreProgressFill"></span>
+              </div>
+              <div class="score-progress-milestones" aria-hidden="true"><span>40%</span><span>70%</span><span>TARGET</span></div>
+              <p class="score-progress-caption" id="scoreProgressCaption">50% OF TARGET · PREVIEW DATA</p>
+              <section class="live-hud-objective" id="hudLiveObjective" aria-label="Live mission objective" hidden>
+                <p class="hud-label">LIVE OBJECTIVE CONDITIONS</p>
+                <p class="live-hud-network">OPERATING STATUS <strong id="hudNetworkStabilityValue">0%</strong></p>
+                <ul class="live-objective-checks" id="hudMissionObjectiveChecks"></ul>
+                <button class="hud-verify-objective" type="button" data-game-action="verify-objective" disabled>VERIFY NEXT OBJECTIVE</button>
+                <p class="live-objective-message" id="hudObjectiveMessage" role="status">Manual conditions are not yet met.</p>
+              </section>
+              <div class="redline-watch">
+                <p class="hud-label">FLYWHEELS BELOW REDLINE</p>
+                <ul id="redlineWatchList"></ul>
+              </div>
+              <p class="objective-preview-status" id="objectivePreviewStatus" role="status">PREVIEW ONLY · OBJECTIVES NOT EVALUATED</p>
+            </section>
+
+            <section class="hud-panel environment-panel" aria-labelledby="environmentTitle">
+              <header class="hud-panel-heading">
+                <p class="hud-panel-kicker" id="environmentStatusKicker">OBSERVATORY CONDITIONS / PREVIEW DATA</p>
+                <h3 id="environmentTitle">ENVIRONMENT STATUS</h3>
+              </header>
+              <div class="environment-status-grid">
+                <article class="environment-status-card">
+                  <span class="status-signal signal-caution" aria-hidden="true"></span>
+                  <div>
+                    <h4>SOLAR PENUMBRA</h4>
+                    <p class="environment-state" id="solarConditionState">SHIFTING · PREVIEW</p>
+                    <p class="environment-message" id="solarConditionMessage">A shadow band is crossing the observatory.</p>
+                  </div>
+                </article>
+                <article class="environment-status-card">
+                  <span class="status-signal signal-cyan" aria-hidden="true"></span>
+                  <div>
+                    <h4>TIDAL CURRENT</h4>
+                    <p class="environment-state" id="tidalConditionState">FLOOD · PREVIEW</p>
+                    <p class="environment-message" id="tidalConditionMessage">The sample current is flowing inward.</p>
+                  </div>
+                </article>
+                <article class="environment-status-card">
+                  <span class="status-signal signal-safe" id="hudNetworkSignal" aria-hidden="true"></span>
+                  <div>
+                    <h4>OBSERVATORY NETWORK</h4>
+                    <p class="environment-state" id="hudNetworkConditionState">LINK STABLE · PREVIEW</p>
+                    <p class="environment-message" id="hudNetworkConditionMessage">All three sample flywheels are reporting.</p>
+                  </div>
+                </article>
+              </div>
+            </section>
+          </div>
+        </div>
+
+      </section>
+
+      <section class="screen environment-preview-screen" id="environmentPreviewScreen" aria-labelledby="environmentPreviewTitle" hidden>
+        <div class="environment-preview-frame">
+          <header class="environment-topbar">
+            <div class="environment-brand">
+              <p class="environment-kicker" id="environmentSessionMode">MAIN OBSERVATORY <span>/</span> PREVIEW MODE</p>
+              <h2 class="screen-title" id="environmentPreviewTitle" tabindex="-1">OBSERVATORY ENVIRONMENT</h2>
+            </div>
+            <div class="environment-level-display">
+              <span id="environmentLevelNumber">LEVEL 01 / 06</span>
+              <strong id="environmentLevelName">SOLAR CALIBRATION</strong>
+            </div>
+            <nav class="environment-actions" aria-label="Observatory controls">
+              <button class="environment-action-button" id="environmentHudButton" type="button" data-screen="hudPreviewScreen">HUD PREVIEW</button>
+              <button class="environment-action-button" id="pauseEnvironmentButton" type="button" data-hud-action="pause" aria-expanded="false" aria-controls="pauseOverlay">PAUSE</button>
+              <button class="environment-action-button" id="environmentSettingsButton" type="button" data-screen="settingsScreen">SETTINGS</button>
+              <button class="environment-action-button environment-exit-button" id="environmentExitButton" type="button" data-home>EXIT</button>
+            </nav>
+          </header>
+
+          <section class="environment-mission-strip" id="environmentMissionStrip" aria-label="Mission and score preview">
+            <div class="environment-objective">
+              <p id="environmentObjectiveKicker">MISSION OBJECTIVE <span>/</span> PREVIEW</p>
+              <strong id="environmentObjectiveText">Monitor the flywheel network and keep each unit below its redline.</strong>
+            </div>
+            <div class="environment-score" id="environmentPreviewScore">
+              <span>CURRENT SCORE <strong id="environmentCurrentScore">250</strong></span>
+              <span>TARGET SCORE <strong id="environmentTargetScore">500</strong></span>
+              <span>REMAINING POINTS <strong id="environmentRemainingPoints">250</strong></span>
+              <span>RATING <strong id="environmentPerformanceRating">PREVIEW</strong></span>
+              <div class="environment-score-track" id="environmentScoreProgress" data-progress-state="developing" role="progressbar" aria-label="Preview score progress" aria-valuemin="0" aria-valuemax="500" aria-valuenow="250">
+                <span id="environmentScoreProgressFill"></span>
+              </div>
+              <div class="score-progress-milestones" aria-hidden="true"><span>40%</span><span>70%</span><span>TARGET</span></div>
+              <small id="environmentScoreCaption">STATIC DEMONSTRATION DATA</small>
+              <section class="live-score-history" id="liveScoreHistoryPanel" aria-label="Recent scoring events" hidden>
+                <h3>RECENT POINTS</h3>
+                <ol id="liveScoreHistoryList"></ol>
+              </section>
+            </div>
+            <section class="gameplay-objective-panel" id="environmentGameplayPanel" aria-label="Live mission objective" hidden>
+              <div class="gameplay-objective-heading">
+                <div>
+                  <p class="environment-kicker" id="environmentLiveObjectiveKicker">LIVE OBJECTIVE <span>/</span> LEVEL 01</p>
+                  <strong id="environmentMissionTitle">SOLAR CALIBRATION · FLYWHEEL A</strong>
+                </div>
+                <span class="gameplay-state-chip" id="environmentStateBadge" data-state="ready">READY</span>
+              </div>
+              <p class="gameplay-objective-instructions" id="environmentObjectiveInstructions">Adjust Flywheel A manually. Safe: 20–70 units · Caution: 70–85 units · Redline: 100 units.</p>
+              <section class="dual-tachometer-panel" id="dualTachometerPanel" aria-label="Dual Orbit live tachometers" hidden>
+                <header class="dual-tachometer-heading">
+                  <p class="environment-kicker" id="dualTachometerKicker">DUAL ORBIT <span>/</span> LIVE TACHOMETERS</p>
+                  <strong>SELECT A STATION TO CONTROL ITS FLYWHEEL</strong>
+                </header>
+                <div class="dual-tachometer-grid" id="dualTachometerGrid">
+                  <article class="dual-tachometer-card" data-dual-tachometer="A">
+                    <header><strong>FLYWHEEL A</strong><span data-dual-status data-status="safe">SAFE</span></header>
+                    <svg class="dual-tachometer-svg" viewBox="0 0 360 252" aria-hidden="true">
+                      <path class="tachometer-track" d="M56 180 A124 124 0 0 1 304 180"></path>
+                      <path class="tachometer-zone tachometer-zone-safe" data-dual-zone="safe"></path>
+                      <path class="tachometer-zone tachometer-zone-caution" data-dual-zone="caution"></path>
+                      <path class="tachometer-zone tachometer-zone-critical" data-dual-zone="critical"></path>
+                      <line class="tachometer-redline-marker" data-dual-redline x1="0" y1="0" x2="0" y2="0"></line>
+                      <g class="tachometer-needle" data-dual-needle><line x1="180" y1="180" x2="180" y2="74"></line></g>
+                      <circle class="tachometer-hub" cx="180" cy="180" r="7"></circle>
+                    </svg>
+                    <div class="dual-tachometer-readout"><output data-dual-speed>35</output><span>UNITS</span></div>
+                    <p class="dual-tachometer-direction" data-dual-direction>CLOCKWISE</p>
+                    <dl class="dual-tachometer-limits">
+                      <div><dt>SAFE</dt><dd data-dual-safe-range>20–70</dd></div>
+                      <div><dt>CAUTION</dt><dd data-dual-caution-range>70–85</dd></div>
+                      <div><dt>REDLINE</dt><dd data-dual-redline-value>100</dd></div>
+                    </dl>
+                  </article>
+                  <article class="dual-tachometer-card dual-tachometer-card-b" data-dual-tachometer="B">
+                    <header><strong>FLYWHEEL B</strong><span data-dual-status data-status="safe">SAFE</span></header>
+                    <svg class="dual-tachometer-svg" viewBox="0 0 360 252" aria-hidden="true">
+                      <path class="tachometer-track" d="M56 180 A124 124 0 0 1 304 180"></path>
+                      <path class="tachometer-zone tachometer-zone-safe" data-dual-zone="safe"></path>
+                      <path class="tachometer-zone tachometer-zone-caution" data-dual-zone="caution"></path>
+                      <path class="tachometer-zone tachometer-zone-critical" data-dual-zone="critical"></path>
+                      <line class="tachometer-redline-marker" data-dual-redline x1="0" y1="0" x2="0" y2="0"></line>
+                      <g class="tachometer-needle" data-dual-needle><line x1="180" y1="180" x2="180" y2="74"></line></g>
+                      <circle class="tachometer-hub" cx="180" cy="180" r="7"></circle>
+                    </svg>
+                    <div class="dual-tachometer-readout"><output data-dual-speed>45</output><span>UNITS</span></div>
+                    <p class="dual-tachometer-direction" data-dual-direction>COUNTERCLOCKWISE</p>
+                    <dl class="dual-tachometer-limits">
+                      <div><dt>SAFE</dt><dd data-dual-safe-range>20–70</dd></div>
+                      <div><dt>CAUTION</dt><dd data-dual-caution-range>70–85</dd></div>
+                      <div><dt>REDLINE</dt><dd data-dual-redline-value>100</dd></div>
+                    </dl>
+                  </article>
+                  <article class="dual-tachometer-card dual-tachometer-card-c" data-dual-tachometer="C">
+                    <header><strong>FLYWHEEL C</strong><span data-dual-status data-status="safe">SAFE</span></header>
+                    <svg class="dual-tachometer-svg" viewBox="0 0 360 252" aria-hidden="true">
+                      <path class="tachometer-track" d="M56 180 A124 124 0 0 1 304 180"></path>
+                      <path class="tachometer-zone tachometer-zone-safe" data-dual-zone="safe"></path>
+                      <path class="tachometer-zone tachometer-zone-caution" data-dual-zone="caution"></path>
+                      <path class="tachometer-zone tachometer-zone-critical" data-dual-zone="critical"></path>
+                      <line class="tachometer-redline-marker" data-dual-redline x1="0" y1="0" x2="0" y2="0"></line>
+                      <g class="tachometer-needle" data-dual-needle><line x1="180" y1="180" x2="180" y2="74"></line></g>
+                      <circle class="tachometer-hub" cx="180" cy="180" r="7"></circle>
+                    </svg>
+                    <div class="dual-tachometer-readout"><output data-dual-speed>35</output><span>UNITS</span></div>
+                    <p class="dual-tachometer-direction" data-dual-direction>CLOCKWISE</p>
+                    <dl class="dual-tachometer-limits">
+                      <div><dt>SAFE</dt><dd data-dual-safe-range>20–70</dd></div>
+                      <div><dt>CAUTION</dt><dd data-dual-caution-range>70–85</dd></div>
+                      <div><dt>REDLINE</dt><dd data-dual-redline-value>100</dd></div>
+                    </dl>
+                  </article>
+                </div>
+              </section>
+              <section class="orbital-synchronization-panel" id="orbitalSynchronizationPanel" aria-label="Three-flywheel synchronization" hidden>
+                <header><span>ORBITAL SYNCHRONIZATION</span><strong id="orbitalSynchronizationState" data-status="caution">UNSTABLE</strong></header>
+                <div class="orbital-synchronization-meter" id="orbitalSynchronizationMeter" role="progressbar" aria-label="Orbital synchronization alignment" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="orbitalSynchronizationFill"></span>
+                </div>
+                <p id="orbitalSynchronizationReadout">Align all three flywheels to their target speeds and directions.</p>
+              </section>
+              <div class="gameplay-stability">
+                <div><span id="environmentStabilityLabel">OPERATING STATUS</span><strong id="environmentStabilityValue">0%</strong></div>
+                <div class="gameplay-stability-track" id="environmentStabilityTrack" role="progressbar" aria-label="Flywheel network stability" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="environmentStabilityFill"></span>
+                </div>
+              </div>
+              <div class="solar-stability-check">
+                <div class="solar-stability-heading"><span id="stabilityCheckLabel">SAFE-OPERATION CHECK</span><strong id="stabilityCheckValue">0.0 / 5 S</strong></div>
+                <div class="solar-stability-track" id="stabilityCheckTrack" role="progressbar" aria-label="Safe-operation stability check" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="stabilityCheckFill"></span>
+                </div>
+                <button class="hud-verify-objective" id="startStabilityCheck" type="button" data-game-action="start-stability-check" disabled>BEGIN 5-SECOND STABILITY CHECK</button>
+              </div>
+              <section class="dual-network-status" id="dualNetworkStatus" aria-label="Dual flywheel network status" hidden>
+                <h3 id="dualNetworkHeading">CONNECTED OBSERVATORY NETWORK</h3>
+                <div><span>FLYWHEEL A STATUS</span><strong id="dualNetworkAStatus" data-status="safe">SAFE</strong></div>
+                <div><span>FLYWHEEL B STATUS</span><strong id="dualNetworkBStatus" data-status="safe">SAFE</strong></div>
+                <div id="dualNetworkCStatusRow" hidden><span>FLYWHEEL C STATUS</span><strong id="dualNetworkCStatus" data-status="safe">SAFE</strong></div>
+                <p id="dualNetworkOverallStatus">NETWORK STABLE · 100%</p>
+              </section>
+              <section class="penumbra-hud-panel" id="penumbraHudPanel" aria-label="Solar penumbra conditions" hidden>
+                <header class="penumbra-hud-heading">
+                  <div>
+                    <p class="environment-kicker">SOLAR ENVIRONMENT <span>/</span> LIVE</p>
+                    <h3>PENUMBRA CONDITIONS</h3>
+                  </div>
+                  <strong class="penumbra-state-badge" id="penumbraStateBadge" data-state="clear">CLEAR LIGHT</strong>
+                </header>
+                <p class="penumbra-state-message" id="penumbraStateMessage">Solar light is strong. Environmental pressure is low.</p>
+                <div class="penumbra-meter-heading"><span>SHADOW POSITION</span><strong id="penumbraMovement">ADVANCING →</strong></div>
+                <div class="penumbra-track shadow-position-track" id="penumbraShadowTrack" role="progressbar" aria-label="Penumbral shadow position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span class="penumbra-track-fill"></span>
+                  <i class="penumbra-position-marker" id="penumbraShadowMarker"></i>
+                </div>
+                <div class="penumbra-meter-heading"><span>SOLAR ECLIPSE PROGRESS</span><strong id="penumbraEclipseProgress">0%</strong></div>
+                <div class="penumbra-track eclipse-progress-track" id="penumbraEclipseTrack" role="progressbar" aria-label="Solar eclipse progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span class="penumbra-track-fill" id="penumbraEclipseFill"></span>
+                </div>
+                <div class="penumbra-meter-heading"><span>ENVIRONMENTAL PRESSURE</span><strong id="environmentPressureValue">15 / 100</strong></div>
+                <div class="penumbra-track pressure-track" id="environmentPressureTrack" role="progressbar" aria-label="Environmental pressure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15">
+                  <span class="penumbra-track-fill" id="environmentPressureFill"></span>
+                </div>
+              </section>
+              <section class="tidal-hud-panel" id="tidalHudPanel" aria-label="Tidal current conditions" data-phase="ebb" hidden>
+                <header class="tidal-hud-heading">
+                  <div>
+                    <p class="environment-kicker">TIDAL ENERGY CYCLE <span>/</span> LIVE</p>
+                    <h3>CURRENT &amp; PRESSURE</h3>
+                  </div>
+                  <strong class="tidal-phase-badge" id="tidalPhaseLabel">EBB CURRENT</strong>
+                </header>
+                <p class="tidal-current-direction" id="tidalCurrentDirection">← OUTWARD · EBB</p>
+                <div class="tidal-meter-heading"><span>CYCLE PROGRESS</span><strong id="tidalCycleProgress">0%</strong></div>
+                <div class="tidal-track" id="tidalCycleTrack" role="progressbar" aria-label="Tidal cycle progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="tidalCycleFill"></span>
+                </div>
+                <div class="tidal-meter-heading"><span>PHASE TIME REMAINING</span><strong id="tidalPhaseRemaining">20.0 S</strong></div>
+                <div class="tidal-track tidal-phase-track" id="tidalPhaseTrack" role="progressbar" aria-label="Current tidal phase progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span id="tidalPhaseFill"></span>
+                </div>
+                <div class="tidal-meter-heading"><span>ENVIRONMENTAL PRESSURE</span><strong id="tidalPressureValue">35 / 100 · MODERATE</strong></div>
+                <div class="tidal-track tidal-pressure-track" id="tidalPressureTrack" role="progressbar" aria-label="Tidal environmental pressure" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35">
+                  <span id="tidalPressureFill"></span>
+                </div>
+              </section>
+              <ul class="gameplay-objective-checks" id="missionObjectiveChecks" aria-label="Mission objectives"></ul>
+              <div class="gameplay-objective-action">
+                <button class="hud-verify-objective" type="button" data-game-action="verify-objective" disabled>VERIFY NEXT OBJECTIVE</button>
+                <button class="hud-verify-objective complete-level-button" id="completeSolarLevel" type="button" data-game-action="complete-level" disabled>VERIFY &amp; COMPLETE LEVEL</button>
+                <p class="live-objective-message" id="environmentObjectiveMessage" role="status">Manual conditions are not yet met.</p>
+              </div>
+            </section>
+          </section>
+
+          <div class="environment-stage" id="environmentStage" role="img" aria-label="A glass observatory dome overlooking a solar eclipse, with three balcony control stations and three animated mechanical flywheels.">
+            <div class="environment-scene-labels" aria-hidden="true">
+              <span class="environment-scene-label environment-dome-label">OBSERVATORY DOME</span>
+              <span class="environment-scene-label environment-deck-label">SOLAR MONITORING DECK</span>
+            </div>
+            <p class="environment-stage-note" id="environmentStageMode">OBSERVATORY NETWORK <span>·</span> PREVIEW ONLY</p>
+          </div>
+
+          <footer class="environment-footer">
+            <div class="environment-footer-main">
+              <div class="environment-station-grid" id="environmentStationGrid" role="group" aria-label="Select a flywheel station"></div>
+              <section class="manual-control-panel" id="manualControlPanel" aria-labelledby="manualControlTitle">
+                <header class="manual-control-heading">
+                  <div>
+                    <p class="environment-kicker">OPERATOR INPUT <span>/</span> LIVE STATE</p>
+                    <h3 id="manualControlTitle">FLYWHEEL CONTROLS</h3>
+                  </div>
+                  <span class="manual-control-step">STEP 100 RPM</span>
+                </header>
+                <div class="manual-control-selector" id="manualControlSelector" role="group" aria-label="Select flywheel for manual control">
+                  <button class="manual-control-select" type="button" data-flywheel="A" aria-pressed="false" disabled>FLYWHEEL A</button>
+                  <button class="manual-control-select" type="button" data-flywheel="B" aria-pressed="false" disabled>FLYWHEEL B</button>
+                  <button class="manual-control-select" type="button" data-flywheel="C" aria-pressed="false" disabled>FLYWHEEL C</button>
+                </div>
+                <div class="manual-control-actions">
+                  <button class="manual-control-button" type="button" data-control-action="increase" disabled>INCREASE SPEED <strong>+</strong></button>
+                  <button class="manual-control-button" type="button" data-control-action="decrease" disabled>DECREASE SPEED <strong>−</strong></button>
+                </div>
+                <div class="manual-control-direction-row">
+                  <button class="manual-control-button manual-control-reverse" type="button" data-control-action="reverse" disabled>REVERSE DIRECTION</button>
+                  <p class="manual-control-direction">ROTATION <strong id="manualControlDirection">CLOCKWISE</strong></p>
+                </div>
+                <div class="manual-control-status" id="manualControlStatus" data-status="safe" role="status" aria-live="polite">
+                  <strong id="manualControlStatusTitle">SYSTEM STABLE</strong>
+                  <span id="manualControlStatusDetail">FLYWHEEL A · 1,460 RPM</span>
+                </div>
+                <p class="manual-control-feedback" id="manualControlFeedback" aria-live="polite">Speed and direction change only when you use a control.</p>
+                <p class="manual-control-help" id="manualControlHelp">KEYS: <kbd>1</kbd>–<kbd>3</kbd> SELECT · <kbd>↑</kbd>/<kbd>↓</kbd> SPEED · <kbd>R</kbd> REVERSE</p>
+              </section>
+            </div>
+            <p class="environment-network-status" id="environmentNetworkStatus" data-status="safe"><span class="environment-network-light" aria-hidden="true"></span><span id="environmentNetworkTitle">OBSERVATORY NETWORK</span><strong id="environmentNetworkState">LINK STABLE · PREVIEW</strong></p>
+          </footer>
+        </div>
+      </section>
+
+      <div class="gameplay-state-overlay" id="gameplayStateOverlay" hidden>
+        <section class="gameplay-state-dialog" role="dialog" aria-modal="true" aria-labelledby="gameplayOverlayTitle">
+          <p class="hud-panel-kicker" id="gameplayOverlayKicker">LEVEL 01 / READY</p>
+          <h2 id="gameplayOverlayTitle">READY TO CALIBRATE</h2>
+          <p id="gameplayOverlayMessage">Use the manual controls to balance the flywheel network. No speeds change until you act.</p>
+          <div class="gameplay-overlay-actions" id="readyGameplayActions">
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="start">START SIMULATION</button>
+          </div>
+          <div class="gameplay-overlay-actions" id="failedGameplayActions" hidden>
+            <section class="failed-score-summary" id="failedScoreSummary" aria-label="Level failure summary" hidden>
+              <p class="hud-panel-kicker">SAFETY REPORT / FINAL ATTEMPT DATA</p>
+              <h3 id="failedLevelName">LEVEL 01 / SOLAR CALIBRATION</h3>
+              <dl class="failed-results-grid">
+                <div><dt>FINAL SCORE</dt><dd id="failedFinalScore">0</dd></div>
+                <div><dt>TARGET SCORE</dt><dd id="failedTargetScore">500</dd></div>
+                <div><dt>FAILURE REASON</dt><dd id="failedReason">—</dd></div>
+                <div><dt>AFFECTED FLYWHEEL</dt><dd id="failedAffectedFlywheel">—</dd></div>
+                <div><dt>FINAL SAFETY STATUS</dt><dd id="failedSafetyStatus">—</dd></div>
+                <div><dt>PERFORMANCE SUMMARY</dt><dd id="failedPerformanceSummary">—</dd></div>
+              </dl>
+              <section class="failed-objectives" aria-labelledby="failedObjectivesTitle">
+                <h4 id="failedObjectivesTitle">OBJECTIVE STATUS</h4>
+                <ul id="failedObjectiveList"></ul>
+              </section>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="retry">RETRY</button>
+            <button class="instruction-action-button" type="button" data-screen="levelSelectionScreen">LEVEL SELECTION</button>
+            <button class="instruction-action-button hud-exit-button" type="button" data-home>RETURN HOME</button>
+          </div>
+          <div class="gameplay-overlay-actions level-three-transition-actions" id="levelThreeTransitionActions" hidden>
+            <section class="level-three-transition-card">
+              <p class="hud-panel-kicker">ORBITAL CONDITIONS VERIFIED</p>
+              <h3>PENUMBRA SHIFT STABILIZED</h3>
+              <p>Both flywheels remained within safe operating ranges. Review the verified score and mission objectives.</p>
+              <p class="level-victory-data" id="levelThreeVictoryData"></p>
+              <ul class="level-victory-objectives" id="levelThreeVictoryObjectives"></ul>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="show-results">CONTINUE TO RESULTS</button>
+          </div>
+          <div class="gameplay-overlay-actions level-four-transition-actions" id="levelFourTransitionActions" hidden>
+            <section class="level-four-transition-card">
+              <p class="hud-panel-kicker">TIDAL NETWORK VERIFIED</p>
+              <h3>TIDAL REVERSAL COMPLETE</h3>
+              <p>Both current directions were observed and the network passed stability verification.</p>
+              <p class="level-victory-data" id="levelFourVictoryData"></p>
+              <ul class="level-victory-objectives" id="levelFourVictoryObjectives"></ul>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="show-results">CONTINUE TO RESULTS</button>
+          </div>
+          <div class="gameplay-overlay-actions level-five-transition-actions" id="levelFiveTransitionActions" hidden>
+            <section class="level-five-transition-card">
+              <p class="hud-panel-kicker">ORBITAL NETWORK VERIFIED</p>
+              <h3>ORBITAL SYNCHRONIZATION COMPLETE</h3>
+              <p>All three flywheels reached their synchronization targets and passed stability verification.</p>
+              <strong>FINAL SCORE <span id="levelFiveTransitionScore">0</span> / <span id="levelFiveTransitionTargetScore">—</span></strong>
+              <p class="level-victory-data" id="levelFiveVictoryData"></p>
+              <ul class="level-victory-objectives" id="levelFiveVictoryObjectives"></ul>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="show-level-five-results">CONTINUE TO RESULTS</button>
+          </div>
+          <div class="gameplay-overlay-actions level-five-results-actions" id="levelFiveResultsActions" hidden>
+            <section class="level-five-results-card" id="levelFiveResultsSummary" tabindex="-1" aria-label="Orbital Synchronization session results">
+              <p class="hud-panel-kicker">SESSION SUMMARY / LEVEL 05</p>
+              <h3>ORBITAL SYNCHRONIZATION RESULTS</h3>
+              <dl class="level-five-results-grid">
+                <div><dt>FINAL SCORE</dt><dd id="levelFiveResultScore">0</dd></div>
+                <div><dt>TARGET SCORE</dt><dd id="levelFiveResultTargetScore">—</dd></div>
+                <div><dt>BEST SCORE</dt><dd id="levelFiveResultBestScore">NOT SAVED</dd></div>
+                <div><dt>PERFORMANCE</dt><dd id="levelFiveResultRating">—</dd></div>
+                <div><dt>NETWORK STABILITY</dt><dd id="levelFiveResultStability">—</dd></div>
+                <div><dt>SYNCHRONIZATION</dt><dd id="levelFiveResultSync">—</dd></div>
+                <div><dt>FLYWHEEL A / STATUS</dt><dd id="levelFiveResultA">—</dd></div>
+                <div><dt>FLYWHEEL B / STATUS</dt><dd id="levelFiveResultB">—</dd></div>
+                <div><dt>FLYWHEEL C / STATUS</dt><dd id="levelFiveResultC">—</dd></div>
+              </dl>
+              <ul id="levelFiveResultObjectives" class="level-five-result-objectives"></ul>
+              <p class="level-five-results-note">This session summary is not saved. Level 6 remains locked because its gameplay is not implemented.</p>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="continue-level-five">CONTINUE</button>
+            <button class="instruction-action-button" type="button" data-game-action="continue-level-five">LEVEL SELECTION</button>
+            <button class="instruction-action-button" type="button" data-game-action="retry">REPLAY LEVEL 5</button>
+            <button class="instruction-action-button hud-exit-button" type="button" data-home>HOME</button>
+          </div>
+          <div class="gameplay-overlay-actions" id="completedGameplayActions" hidden>
+            <section class="completed-score-summary" id="completedScoreSummary" tabindex="-1" aria-label="Level score summary">
+              <div class="completion-particles" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <p class="hud-panel-kicker" id="completedResultsKicker">MISSION RESULTS / LEVEL 01</p>
+              <h2 class="completed-score-title" id="completedScoreHeadline">SOLAR CALIBRATION COMPLETE</h2>
+              <p class="completed-score-subtitle" id="completedScoreSubtitle">YOU HAVE MASTERED THE FIRST ORBIT.</p>
+              <p class="completed-level-name" id="completedLevelName">LEVEL: 01 – SOLAR CALIBRATION</p>
+              <dl class="completion-results-grid">
+                <div class="completion-result-score"><dt>FINAL SCORE</dt><dd id="completedScoreDisplay">0</dd></div>
+                <div><dt>TARGET SCORE</dt><dd id="completedScoreTarget">500</dd></div>
+                <div><dt>DIFFICULTY</dt><dd id="completedDifficulty">EASY</dd></div>
+                <div><dt>PERFORMANCE RATING</dt><dd id="completedPerformanceRating">—</dd></div>
+                <div><dt>BEST SCORE</dt><dd id="completedBestScore">NO SAVED SCORE</dd></div>
+                <div><dt>FLYWHEEL A FINAL SPEED / STATUS</dt><dd id="completedFlywheelSpeed">—</dd></div>
+                <div id="completedFlywheelBResult" hidden><dt>FLYWHEEL B FINAL SPEED / STATUS</dt><dd id="completedFlywheelBSpeed">—</dd></div>
+                <div><dt>NETWORK STATUS</dt><dd id="completedNetworkStatus">—</dd></div>
+                <div><dt>COMPLETION STATUS</dt><dd id="completedStatus">—</dd></div>
+                <div id="completedPenumbraResult" hidden><dt>FINAL PENUMBRA STATE</dt><dd id="completedPenumbraState">—</dd></div>
+                <div id="completedTidalObservations" hidden><dt>TIDAL PHASE OBSERVATIONS</dt><dd id="completedTidalObservationState">—</dd></div>
+                <div id="completedTidalState" hidden><dt>FINAL TIDAL PHASE / PRESSURE</dt><dd id="completedTidalPhaseState">—</dd></div>
+                <div><dt>COMPLETION DATE</dt><dd id="completedDate">—</dd></div>
+              </dl>
+              <section class="completion-score-progress" aria-label="Score progress">
+                <div class="completion-score-progress-heading">
+                  <span>SCORE PROGRESS</span>
+                  <strong id="completedScoreProgressCaption">0% OF TARGET · 0 / 500 POINTS</strong>
+                </div>
+                <div class="completion-progress-track" id="completedScoreProgressTrack" role="progressbar" aria-label="Final score progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span class="completion-progress-fill" id="completedScoreProgressFill"></span>
+                </div>
+              </section>
+              <section class="completion-objectives" aria-labelledby="completionObjectivesTitle">
+                <h3 id="completionObjectivesTitle">COMPLETED OBJECTIVES</h3>
+                <ul id="completedObjectiveList"></ul>
+              </section>
+              <details class="completion-score-details">
+                <summary>POINTS BREAKDOWN</summary>
+                <ul class="completed-score-categories" id="completedScoreCategories"></ul>
+                <ul class="completed-score-events" id="completedScoreEvents"></ul>
+              </details>
+              <p class="completed-save-status" id="completedSaveStatus" role="status" aria-live="polite"></p>
+            </section>
+            <button class="instruction-action-button instruction-action-primary" type="button" data-game-action="continue">CONTINUE</button>
+            <button class="instruction-action-button" type="button" data-screen="levelSelectionScreen">LEVEL SELECTION</button>
+            <button class="instruction-action-button" id="completedReplayButton" type="button" data-game-action="retry">REPLAY LEVEL</button>
+            <button class="instruction-action-button" id="completedReturnButton" type="button" data-home>RETURN HOME</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="pause-overlay" id="pauseOverlay" hidden>
+        <section class="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="pauseDialogTitle">
+          <p class="hud-panel-kicker">CONTROL SYSTEM</p>
+          <h2 id="pauseDialogTitle">PAUSE</h2>
+          <p>Manual flywheel control is paused. Current speeds and directions are preserved.</p>
+          <div class="pause-actions">
+            <button class="instruction-action-button instruction-action-primary" id="resumePreviewButton" type="button" data-hud-action="resume">RESUME</button>
+            <button class="instruction-action-button" id="restartPreviewButton" type="button" data-hud-action="restart-level">RESTART LEVEL</button>
+            <button class="instruction-action-button hud-exit-button" id="returnHomeFromPauseButton" type="button" data-home>RETURN TO HOME</button>
+          </div>
+          <p class="pause-action-status" id="pauseActionStatus" role="status" aria-live="polite">Restart remains a UI-only action.</p>
+        </section>
+      </div>
+
+      <div class="score-award-toast" id="scoreAwardToast" role="status" aria-live="polite" hidden>
+        <strong id="scoreAwardToastText"></strong>
+      </div>
+
+      <section class="screen content-screen" id="settingsScreen" aria-labelledby="settingsTitle" hidden>
+        <article class="screen-panel settings-panel">
+          <button class="back-button" id="settingsBack" type="button" data-back>Back to observatory</button>
+          <p class="screen-kicker">SYSTEM CONFIGURATION <span>/</span> 04</p>
+          <h2 class="screen-title" id="settingsTitle" tabindex="-1">Settings</h2>
+          <p class="screen-lead">Preferences are saved on this device for your next visit.</p>
+
+          <div class="settings-group">
+            <h3 class="settings-group-title">Audio</h3>
+            <label class="setting-row setting-toggle" for="musicEnabled">
+              <span class="setting-copy"><span class="setting-name">Background music</span><span class="setting-description">Play ambient observatory music after interaction</span></span>
+              <input id="musicEnabled" type="checkbox" data-setting="musicEnabled">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+            <label class="setting-row setting-toggle" for="effectsEnabled">
+              <span class="setting-copy"><span class="setting-name">Sound effects</span><span class="setting-description">Play feedback for controls and gameplay events</span></span>
+              <input id="effectsEnabled" type="checkbox" data-setting="effectsEnabled">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+            <label class="setting-row setting-range" for="musicVolume">
+              <span class="setting-copy"><span class="setting-name">Music volume</span><span class="setting-description">Background music loudness</span></span>
+              <input id="musicVolume" type="range" min="0" max="100" step="1" data-setting="musicVolume" aria-label="Background music volume">
+              <output class="range-value" id="musicVolumeValue" for="musicVolume">60%</output>
+            </label>
+            <label class="setting-row setting-range" for="effectsVolume">
+              <span class="setting-copy"><span class="setting-name">Effects volume</span><span class="setting-description">Gameplay and interface sound loudness</span></span>
+              <input id="effectsVolume" type="range" min="0" max="100" step="1" data-setting="effectsVolume" aria-label="Sound effects volume">
+              <output class="range-value" id="effectsVolumeValue" for="effectsVolume">75%</output>
+            </label>
+            <button class="instruction-action-button settings-audio-test" id="testAudioButton" type="button" data-audio-test>TEST SOUND</button>
+            <p class="settings-note" id="audioAssetStatus" role="status" aria-live="polite">Checking optional audio files…</p>
+          </div>
+
+          <div class="settings-group display-group">
+            <h3 class="settings-group-title">Display</h3>
+            <label class="setting-row setting-toggle" for="reducedMotion">
+              <span class="setting-copy"><span class="setting-name">Reduce background motion</span><span class="setting-description">Tone down moving particles and orbital effects</span></span>
+              <input id="reducedMotion" type="checkbox" data-setting="reducedMotion">
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <button class="instruction-action-button settings-reset-button" id="resetSettingsButton" type="button" data-reset-settings>RESET SETTINGS</button>
+          <p class="settings-status" id="settingsStatus" role="status" aria-live="polite">Settings are saved automatically on this device.</p>
+        </article>
+      </section>
+
+      <section class="screen content-screen" id="creditsScreen" aria-labelledby="creditsTitle" hidden>
+        <article class="screen-panel credits-panel">
+          <button class="back-button" id="creditsBack" type="button" data-home>Back to Home</button>
+          <p class="screen-kicker">PROJECT RECORD <span>/</span> 05</p>
+          <h2 class="screen-title" id="creditsTitle" tabindex="-1">G1209: ECLIPSE TACHOMETER</h2>
+          <p class="screen-lead">A hands-on orbital observatory simulation about careful control, safe operating ranges, and network stability.</p>
+          <dl class="credits-grid">
+            <div><dt>GENRE</dt><dd>Simulation</dd></div>
+            <div><dt>CATEGORY</dt><dd>Educational Simulation</dd></div>
+            <div><dt>CORE MECHANIC</dt><dd>Umbra-Penumbra Tachometer</dd></div>
+            <div><dt>TECHNOLOGIES</dt><dd>HTML, CSS, JavaScript, Canvas 2D, SVG, Web Audio API, and browser localStorage</dd></div>
+            <div><dt>VISUAL ASSETS</dt><dd>Observatory scenes, instruments, and effects are drawn or styled in the project with Canvas, CSS, and SVG.</dd></div>
+            <div><dt>AUDIO &amp; VIDEO</dt><dd>No audio or demo-video files are bundled. Optional media must be supplied by the project owner and be original or properly licensed.</dd></div>
+          </dl>
+          <p class="credits-acknowledgement">No developer name or third-party asset credit was provided in the project materials. This screen does not assign one.</p>
+          <button class="instruction-action-button instruction-action-primary credits-home-button" type="button" data-home>BACK TO HOME</button>
+        </article>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
