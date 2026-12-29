@@ -98,19 +98,31 @@
       notes.forEach((n, i) => {
         this.tone({ freq: n, endFreq: n * 0.88, duration: 0.3, type: "sawtooth", gain: 0.075, delay: i * 0.11 });
       });
+    },
+
+    locked() {
+      this.tone({ freq: 185, endFreq: 130, duration: 0.11, type: "triangle", gain: 0.09 });
+      this.tone({ freq: 140, endFreq: 100, duration: 0.11, type: "triangle", gain: 0.08, delay: 0.07 });
     }
   };
 
   /* ------------------------------------------------------------------
-   * Persistence (Best Score & Stars per Level)
+   * Persistence (Level Unlocks, Best Score & Stars in localStorage)
+   * Only Level 1 starts unlocked; winning Level N unlocks Level N + 1.
    * ------------------------------------------------------------------ */
   function loadProgress() {
-    const fallback = { bestTotal: 0, levels: {} };
+    const fallback = { unlockedLevel: 1, bestTotal: 0, levels: {} };
     try {
       const raw = global.localStorage.getItem(CFG.STORAGE_KEY);
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
+      const maxLvl = CFG.LEVELS.length;
+      const rawUnlocked = Number(parsed.unlockedLevel);
+      const unlockedLevel = Number.isFinite(rawUnlocked)
+        ? Math.max(1, Math.min(maxLvl, Math.floor(rawUnlocked)))
+        : 1;
       return {
+        unlockedLevel,
         bestTotal: Number(parsed.bestTotal) || 0,
         levels: parsed.levels && typeof parsed.levels === "object" ? parsed.levels : {}
       };
@@ -128,6 +140,15 @@
   }
 
   const progress = loadProgress();
+
+  function isLevelUnlocked(levelId) {
+    return levelId === 1 || levelId <= progress.unlockedLevel;
+  }
+
+  let lockedNotice = "";
+  let lockedNoticeTimer = 0;
+  let lockedShakeId = -1;
+  let lockedShakeTimer = 0;
 
   /* ------------------------------------------------------------------
    * Math & Geometry Helpers
@@ -468,6 +489,20 @@
 
       redlines,
 
+      // Tide (Ebb pulls left / CCW, Flood pulls right / CW)
+      tidePhase: 0,
+      tidePull: 0, // < 0 Ebb (left), > 0 Flood (right)
+      tideStrength: 0.14 + (level.id - 1) * 0.09,
+
+      // Penumbra shadow sweep bonus arc
+      penumbraAngle: normalizeAngle(Math.PI * 0.35),
+      penumbraArc: 0.72,
+      penumbraSpeed: -0.68 - (level.id - 1) * 0.1,
+      penumbraBonuses: 0,
+
+      // Visual flash for keys 1-4 cool/align nodes
+      keyFlash: [0, 0, 0, 0],
+
       locks: 0,
       integrity: level.integrity,
       maxIntegrity: level.integrity,
@@ -485,7 +520,8 @@
       starsEarned: 0,
       timeBonus: 0,
       integrityBonus: 0,
-      isNewBest: false
+      isNewBest: false,
+      unlockedNextLevel: 0
     };
   }
 
@@ -502,8 +538,18 @@
   }
 
   function startLevel(index) {
-    currentLevelIndex = clamp(index, 0, CFG.LEVELS.length - 1);
-    run = createEmptyRun(CFG.LEVELS[currentLevelIndex]);
+    const clamped = clamp(index, 0, CFG.LEVELS.length - 1);
+    const targetLvl = CFG.LEVELS[clamped];
+    if (!isLevelUnlocked(targetLvl.id)) {
+      lockedNotice = `Win Level ${targetLvl.id - 1} to unlock Level ${targetLvl.id}`;
+      lockedNoticeTimer = 2.4;
+      lockedShakeId = targetLvl.id;
+      lockedShakeTimer = 0.32;
+      Sound.locked();
+      return false;
+    }
+    currentLevelIndex = clamped;
+    run = createEmptyRun(targetLvl);
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -512,6 +558,7 @@
     flashAlpha = 0;
     totalityFlare = 0;
     setState(STATES.PLAY);
+    return true;
   }
 
   function restartCurrentLevel() {
@@ -587,14 +634,22 @@
     run.gateDriftDir = Math.random() < 0.5 ? 1 : -1;
   }
 
-  function handlePlayClick() {
+  function handlePlayClick(keyIndex = -1) {
     if (state !== STATES.PLAY) return;
+
+    if (keyIndex >= 0 && keyIndex < 4) {
+      run.keyFlash[keyIndex] = 1.0;
+    }
 
     const delta = Math.abs(angleDiff(run.needleAngle, run.gateAngle));
     const halfGate = run.gateArc * 0.5;
     const halfPerfect = halfGate * run.level.perfectRatio;
     const hitX = D.CENTER_X + Math.cos(run.needleAngle) * D.RING_RADIUS;
     const hitY = D.CENTER_Y + Math.sin(run.needleAngle) * D.RING_RADIUS;
+
+    // Check if timed inside the sweeping penumbra shadow arc for bonus points
+    const inPenumbra = Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5;
+    const penumbraBonus = inPenumbra ? CFG.SCORING.PENUMBRA_BONUS : 0;
 
     let inRedline = false;
     for (const rl of run.redlines) {
@@ -612,18 +667,25 @@
       run.shotHistory.push("P");
 
       const mult = Math.min(1 + (run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-      const pts = Math.round(CFG.SCORING.PERFECT_BASE * mult);
+      const pts = Math.round(CFG.SCORING.PERFECT_BASE * mult) + penumbraBonus;
       run.score += pts;
+      if (inPenumbra) run.penumbraBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_PERFECT;
       shakeMag = 6.5;
-      triggerFlash(C.goldBright, 0.2);
+      triggerFlash(C.goldBright, inPenumbra ? 0.26 : 0.2);
       Sound.lockPerfect(run.combo);
-      spawnArcSparks(run.needleAngle, C.goldBright, 24);
+      spawnArcSparks(run.needleAngle, C.goldBright, inPenumbra ? 30 : 24);
       spawnArcSparks(run.needleAngle, C.white, 10);
       spawnShockwave(D.RING_RADIUS - 10, D.PENUMBRA_RADIUS + 42, C.goldBright, 4.5, 0.48);
       spawnShockwave(D.CORE_RADIUS, D.UMBRA_GLOW_RADIUS + 34, C.white, 2.5, 0.34);
-      spawnFloater(hitX, hitY - 12, "PERFECT", `+${pts}`, C.goldBright);
+      spawnFloater(
+        hitX,
+        hitY - 12,
+        inPenumbra ? "PERFECT • PENUMBRA!" : "PERFECT",
+        `+${pts}`,
+        C.goldBright
+      );
 
       advanceAfterHit();
     } else if (delta <= halfGate) {
@@ -634,16 +696,23 @@
       run.shotHistory.push("G");
 
       const mult = Math.min(1 + (run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-      const pts = Math.round(CFG.SCORING.GOOD_BASE * mult);
+      const pts = Math.round(CFG.SCORING.GOOD_BASE * mult) + penumbraBonus;
       run.score += pts;
+      if (inPenumbra) run.penumbraBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_GOOD;
       shakeMag = 3;
-      triggerFlash(C.white, 0.11);
+      triggerFlash(inPenumbra ? C.goldBright : C.white, 0.14);
       Sound.lockGood(run.combo);
-      spawnArcSparks(run.needleAngle, C.white, 16);
-      spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, C.white, 3, 0.36);
-      spawnFloater(hitX, hitY - 10, "LOCKED", `+${pts}`, C.white);
+      spawnArcSparks(run.needleAngle, inPenumbra ? C.goldBright : C.white, 18);
+      spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, inPenumbra ? C.goldBright : C.white, 3, 0.36);
+      spawnFloater(
+        hitX,
+        hitY - 10,
+        inPenumbra ? "PENUMBRA BONUS!" : "LOCKED",
+        `+${pts}`,
+        inPenumbra ? C.goldBright : C.white
+      );
 
       advanceAfterHit();
     } else {
@@ -685,6 +754,12 @@
     run.integrityBonus = run.integrity * CFG.SCORING.INTEGRITY_BONUS;
     run.score += run.timeBonus + run.integrityBonus;
 
+    // Require reaching the level's target score to clear & unlock the next level
+    if (run.score < run.level.targetScore) {
+      triggerLose(`TARGET ${run.level.targetScore.toLocaleString()} NOT REACHED`);
+      return;
+    }
+
     const totalClicks = run.perfects + run.goods + run.misses;
     const accuracy = totalClicks > 0 ? (run.perfects + run.goods) / totalClicks : 1;
     if (run.misses === 0 && accuracy >= 1 && run.perfects >= Math.ceil(run.level.targetLocks * 0.45)) {
@@ -703,6 +778,14 @@
       stars: Math.max(prev.stars, run.starsEarned),
       completed: true
     };
+
+    // Unlock the next level in sequence and persist to localStorage
+    run.unlockedNextLevel = 0;
+    if (run.level.id < CFG.LEVELS.length && progress.unlockedLevel < run.level.id + 1) {
+      progress.unlockedLevel = run.level.id + 1;
+      run.unlockedNextLevel = run.level.id + 1;
+    }
+
     const totalBest = Object.values(progress.levels).reduce((s, e) => s + (e.bestScore || 0), 0);
     progress.bestTotal = Math.max(progress.bestTotal, totalBest);
     saveProgress();
@@ -736,6 +819,8 @@
     shakeMag = Math.max(0, shakeMag - dt * 34);
     flashAlpha = Math.max(0, flashAlpha - dt * 0.95);
     totalityFlare = Math.max(0, totalityFlare - dt * 0.52);
+    lockedNoticeTimer = Math.max(0, lockedNoticeTimer - dt);
+    lockedShakeTimer = Math.max(0, lockedShakeTimer - dt);
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -784,8 +869,22 @@
     const surge = run.level.surgeAmp
       ? 1 + Math.sin(elapsedTime * run.level.surgeFreq) * run.level.surgeAmp
       : 1;
+
+    // Tide oscillation: Ebb pulls left (negative), Flood pulls right (positive)
+    run.tidePhase += dt * 0.72;
+    run.tidePull = Math.sin(run.tidePhase) * run.tideStrength;
+
     run.instantSpeed = run.speed * surge;
-    run.needleAngle = normalizeAngle(run.needleAngle + run.direction * run.instantSpeed * dt);
+    const angularDelta = (run.direction * run.instantSpeed + run.tidePull) * dt;
+    run.needleAngle = normalizeAngle(run.needleAngle + angularDelta);
+
+    // Orbiting Penumbra shadow sweep bonus band
+    run.penumbraAngle = normalizeAngle(run.penumbraAngle + run.penumbraSpeed * dt);
+
+    // Decay 1-4 key press flashes
+    for (let i = 0; i < 4; i++) {
+      if (run.keyFlash[i] > 0) run.keyFlash[i] = Math.max(0, run.keyFlash[i] - dt * 3.8);
+    }
 
     const targetRpm = clamp((run.instantSpeed / 4.8) * D.MAX_RPM, 950, D.MAX_RPM);
     run.rpmDisplay = lerp(run.rpmDisplay, targetRpm, Math.min(1, dt * 10));
@@ -957,15 +1056,35 @@
     ctx.arc(cx, cy, D.OUTER_RADIUS - 8, 0, TAU);
     ctx.stroke();
 
-    // Cardinal brass compass markers
-    ctx.strokeStyle = "rgba(242, 193, 78, 0.5)";
-    ctx.lineWidth = 2;
+    // Cardinal brass compass markers + numbered 1-4 cool/align nodes
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (let i = 0; i < 4; i++) {
-      const a = i * (Math.PI / 2);
+      const a = -Math.PI / 2 + i * (Math.PI / 2);
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const flash = isPlayMode ? run.keyFlash[i] : 0;
+      ctx.strokeStyle = flash > 0 ? C.white : "rgba(242, 193, 78, 0.5)";
+      ctx.lineWidth = flash > 0 ? 3 : 2;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 4), cy + Math.sin(a) * (D.OUTER_RADIUS + 4));
-      ctx.lineTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 20), cy + Math.sin(a) * (D.OUTER_RADIUS + 20));
+      ctx.moveTo(cx + cos * (D.OUTER_RADIUS + 4), cy + sin * (D.OUTER_RADIUS + 4));
+      ctx.lineTo(cx + cos * (D.OUTER_RADIUS + 18), cy + sin * (D.OUTER_RADIUS + 18));
       ctx.stroke();
+
+      if (isPlayMode) {
+        const nx = cx + cos * (D.OUTER_RADIUS + 34);
+        const ny = cy + sin * (D.OUTER_RADIUS + 34);
+        ctx.fillStyle = flash > 0 ? C.gold : "rgba(10, 15, 29, 0.85)";
+        ctx.beginPath();
+        ctx.arc(nx, ny, 13, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = flash > 0 ? C.white : "rgba(242, 193, 78, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = flash > 0 ? "#110d05" : C.goldBright;
+        ctx.font = `700 12px ${CFG.FONTS.mono}`;
+        ctx.fillText(String(i + 1), nx, ny + 0.5);
+      }
     }
 
     // Main Track Recess
@@ -974,6 +1093,25 @@
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, 0, TAU);
     ctx.stroke();
+
+    // Sweeping Penumbra Shadow Sweep Bonus Arc (time locks inside for +100 bonus)
+    if (isPlayMode) {
+      const ps = run.penumbraAngle - run.penumbraArc * 0.5;
+      const pe = run.penumbraAngle + run.penumbraArc * 0.5;
+      ctx.strokeStyle = `rgba(190, 205, 238, ${0.14 + pulse * 0.07})`;
+      ctx.lineWidth = D.RING_WIDTH + 18;
+      ctx.beginPath();
+      ctx.arc(cx, cy, D.RING_RADIUS, ps, pe);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(242, 193, 78, 0.52)";
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, D.RING_RADIUS + D.RING_WIDTH * 0.5 + 7, ps, pe);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     // Outer Timer Arc (gold -> amber -> crimson)
     if (isPlayMode) {
@@ -1275,7 +1413,7 @@
     ctx.fillText("SCORE", 48, 110);
     ctx.fillText("COMBO", 196, 110);
 
-    ctx.fillStyle = C.white;
+    ctx.fillStyle = run.score >= run.level.targetScore ? C.goldBright : C.white;
     ctx.font = `700 30px ${CFG.FONTS.mono}`;
     ctx.fillText(run.score.toLocaleString(), 48, 129);
 
@@ -1283,26 +1421,27 @@
     ctx.fillStyle = run.combo >= 3 ? C.goldBright : run.combo > 0 ? C.gold : C.textSoft;
     ctx.fillText(`x${mult.toFixed(2).replace(/\.00$/, "")}`, 196, 129);
 
-    // --- LEFT MID: Phase Profile ---
+    // --- LEFT MID: Phase Profile & Target Score ---
     drawGlassPanel(28, 200, 298, 96, C.panelBorderWhite, 16);
     ctx.fillStyle = C.textMuted;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("OBSERVATORY PHASE", 48, 218);
+    ctx.fillText("TARGET SCORE", 48, 218);
 
-    ctx.fillStyle = C.goldBright;
-    ctx.font = `700 17px ${CFG.FONTS.display}`;
-    ctx.fillText(run.level.tag, 48, 238);
-
-    const traits = [];
-    if (run.level.reverseOnHit) traits.push("REV");
-    if (run.level.surgeAmp > 0) traits.push("SURGE");
-    if (run.level.gateDriftSpeed !== 0) traits.push("DRIFT");
-    if (run.level.redlineCount > 0) traits.push(`${run.level.redlineCount} REDLINE`);
-    if (traits.length === 0) traits.push("STEADY SWEEP");
+    ctx.fillStyle = run.score >= run.level.targetScore ? C.emerald : C.goldBright;
+    ctx.font = `700 26px ${CFG.FONTS.mono}`;
+    ctx.fillText(run.level.targetScore.toLocaleString(), 48, 238);
 
     ctx.fillStyle = C.textSoft;
     ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText(traits.join("  •  "), 48, 266);
+    ctx.textAlign = "right";
+    ctx.fillText(run.level.tag, 306, 222);
+    ctx.textAlign = "left";
+    ctx.fillStyle = C.textMuted;
+    ctx.fillText(
+      run.score >= run.level.targetScore ? "TARGET REACHED" : `${Math.max(0, run.level.targetScore - run.score).toLocaleString()} TO GO`,
+      48,
+      270
+    );
 
     // --- BOTTOM LEFT: RPM Telemetry & Lock History ---
     drawGlassPanel(28, 520, 298, 170, C.panelBorderWhite, 18);
@@ -1399,16 +1538,20 @@
 
     // --- BOTTOM RIGHT: Controls & Quick Actions ---
     drawGlassPanel(W - 326, 520, 298, 170, C.panelBorder, 18);
+    const tideIsEbb = run.tidePull < 0;
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("CONTROLS", W - 306, 538);
+    ctx.fillText("CONTROLS  •  TIDE", W - 306, 538);
 
     ctx.fillStyle = C.white;
     ctx.font = `700 14px ${CFG.FONTS.display}`;
-    ctx.fillText("CLICK — Lock Gate", W - 306, 562);
-    ctx.fillStyle = C.textSoft;
-    ctx.fillText("R — Restart Level", W - 306, 586);
-    ctx.fillText("ESC — Return to Menu", W - 306, 610);
+    ctx.fillText("CLICK / 1–4 — Cool & Align", W - 306, 562);
+
+    ctx.fillStyle = tideIsEbb ? C.textSoft : C.goldBright;
+    ctx.fillText(tideIsEbb ? "TIDE: EBB ← (pulls left)" : "TIDE: FLOOD → (pulls right)", W - 306, 586);
+
+    ctx.fillStyle = C.textMuted;
+    ctx.fillText("R — Restart  •  ESC — Menu", W - 306, 610);
 
     drawButton({
       id: "hud_restart",
@@ -1580,13 +1723,14 @@
       y: 360,
       w: 300,
       h: 60,
-      label: "PLAY MISSION",
+      label: "PLAY",
       variant: "primary",
-      fontSize: 21,
+      fontSize: 22,
       radius: 14,
       onClick: () => {
         Sound.uiClick();
-        startLevel(currentLevelIndex);
+        const highestIdx = clamp(progress.unlockedLevel - 1, 0, CFG.LEVELS.length - 1);
+        startLevel(highestIdx);
       }
     });
 
@@ -1751,20 +1895,36 @@
 
     ctx.fillStyle = C.goldBright;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("GOLD = PERFECT  •  WHITE = GOOD", dcx, dcy - 150);
-    ctx.fillStyle = C.textMuted;
+    ctx.fillText("GOLD = PERFECT  •  WHITE = GOOD", dcx, dcy - 152);
+    ctx.fillStyle = C.textSoft;
     ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("DASHED RING = PENUMBRA", dcx, dcy + 150);
-    ctx.fillStyle = C.crimson;
-    ctx.fillText("REDLINE HAZARD", dcx - 88, dcy + 124);
+    ctx.fillText("← EBB     TIDE     FLOOD →", dcx, dcy + 132);
+    ctx.fillStyle = C.textMuted;
+    ctx.fillText("DASHED RING = PENUMBRA BONUS", dcx, dcy + 154);
 
-    // Right rounded rule cards
+    // Simple, high-contrast tip cards
     const rx = px + 412;
     const rules = [
-      { accent: C.gold, title: "01. LOCK THE ECLIPSE GATE", body: "Left-click (or press Space) when the needle passes through the glowing arc." },
-      { accent: C.white, title: "02. PERFECT vs. GOOD", body: "Gold center core awards 250 pts + combo boost. White outer arc awards 120 pts." },
-      { accent: C.crimson, title: "03. AVOID DRIFT & REDLINES", body: "Clicking outside the gate or inside a redline costs 1 Seal and resets combo." },
-      { accent: C.goldBright, title: "04. QUICK RESTART", body: "Press R at any time during PLAY, WIN, or LOSE to restart the current level." }
+      {
+        accent: C.gold,
+        title: "CONTROLS",
+        body: "Click the dial or press keys 1–4 to cool and align the needle."
+      },
+      {
+        accent: C.white,
+        title: "TIDE PULL",
+        body: "Ebb pulls left (←). Flood pulls right (→). Adjust your timing!"
+      },
+      {
+        accent: C.goldBright,
+        title: "PENUMBRA SHADOW SWEEP",
+        body: "Time your lock inside the dashed shadow sweep for +100 bonus points."
+      },
+      {
+        accent: C.emerald,
+        title: "UNLOCK NEXT LEVEL",
+        body: "Hit the level's target score to win and unlock the next level (1–5)."
+      }
     ];
 
     let ry = py + 116;
@@ -1796,11 +1956,11 @@
       id: "howto_back",
       x: px + 42,
       y: py + ph - 74,
-      w: 192,
+      w: 168,
       h: 48,
-      label: "BACK TO MENU",
+      label: "BACK",
       variant: "ghost",
-      fontSize: 15,
+      fontSize: 16,
       radius: 12,
       onClick: () => {
         Sound.uiClick();
@@ -1825,6 +1985,40 @@
     });
   }
 
+  function drawLockIcon(cx, cy, scale = 1, color = C.gold) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    // Shackle arch
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, -6, 8.5, Math.PI, 0, false);
+    ctx.lineTo(8.5, 2);
+    ctx.moveTo(-8.5, -6);
+    ctx.lineTo(-8.5, 2);
+    ctx.stroke();
+
+    // Rounded lock body
+    roundRectPath(ctx, -13, 1, 26, 20, 5);
+    ctx.fillStyle = "rgba(18, 25, 44, 0.96)";
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Keyhole circle + slot
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 9, 2.8, 0, TAU);
+    ctx.fill();
+    ctx.fillRect(-1.3, 10.5, 2.6, 5.5);
+
+    ctx.restore();
+  }
+
   function drawLevelsWindow() {
     drawBackdropDim(0.7);
 
@@ -1839,25 +2033,38 @@
     ctx.textBaseline = "top";
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
-    ctx.fillText("G1209  •  MISSION MATRIX", px + 42, py + 30);
+    ctx.fillText("G1209  •  LEVELS 1 – 5", px + 42, py + 30);
 
     ctx.fillStyle = C.white;
     ctx.font = `700 34px ${CFG.FONTS.display}`;
-    ctx.fillText("SELECT ECLIPSE LEVEL", px + 42, py + 50);
+    ctx.fillText("SELECT LEVEL", px + 42, py + 50);
 
-    const cols = 3;
+    ctx.textAlign = "right";
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(`UNLOCKED: ${progress.unlockedLevel} / ${CFG.LEVELS.length}`, px + pw - 42, py + 62);
+
+    // Symmetrical 3 + 2 layout for Levels 1–5
     const cardW = 306;
-    const cardH = 180;
+    const cardH = 186;
     const gapX = 23;
-    const gapY = 22;
-    const startX = px + 42;
-    const startY = py + 116;
+    const gapY = 24;
+    const row1Y = py + 114;
+    const row2Y = row1Y + cardH + gapY;
+    const row1StartX = px + (pw - (cardW * 3 + gapX * 2)) / 2;
+    const row2StartX = px + (pw - (cardW * 2 + gapX)) / 2;
 
     CFG.LEVELS.forEach((lvl, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = startX + col * (cardW + gapX);
-      const y = startY + row * (cardH + gapY);
+      const x = idx < 3
+        ? row1StartX + idx * (cardW + gapX)
+        : row2StartX + (idx - 3) * (cardW + gapX);
+      const y = idx < 3 ? row1Y : row2Y;
+      const shakeOffset = lockedShakeId === lvl.id && lockedShakeTimer > 0
+        ? Math.sin(lockedShakeTimer * 48) * 6
+        : 0;
+      const cxCard = x + shakeOffset;
+
+      const unlocked = isLevelUnlocked(lvl.id);
       const btnId = `level_card_${idx}`;
       const hovered = pointer.hoveredId === btnId;
       const saved = progress.levels[String(lvl.id)] || { bestScore: 0, stars: 0, completed: false };
@@ -1869,62 +2076,128 @@
         w: cardW,
         h: cardH,
         onClick: () => {
-          Sound.uiClick();
-          startLevel(idx);
+          if (unlocked) {
+            Sound.uiClick();
+            startLevel(idx);
+          } else {
+            lockedNotice = `Win Level ${lvl.id - 1} to unlock Level ${lvl.id}`;
+            lockedNoticeTimer = 2.4;
+            lockedShakeId = lvl.id;
+            lockedShakeTimer = 0.32;
+            Sound.locked();
+          }
         }
       });
 
-      roundRectPath(ctx, x, y, cardW, cardH, 16);
-      ctx.fillStyle = hovered ? "rgba(30, 40, 68, 0.96)" : "rgba(15, 22, 40, 0.88)";
-      ctx.fill();
-      ctx.strokeStyle = hovered
-        ? C.goldBright
-        : saved.completed
-        ? "rgba(242, 193, 78, 0.52)"
-        : "rgba(248, 250, 252, 0.22)";
-      ctx.lineWidth = hovered ? 2.2 : 1.3;
-      ctx.stroke();
+      roundRectPath(ctx, cxCard, y, cardW, cardH, 16);
+      if (unlocked) {
+        ctx.fillStyle = hovered ? "rgba(30, 40, 68, 0.96)" : "rgba(15, 22, 40, 0.90)";
+        ctx.fill();
+        ctx.strokeStyle = hovered
+          ? C.goldBright
+          : saved.completed
+          ? "rgba(242, 193, 78, 0.62)"
+          : "rgba(248, 250, 252, 0.28)";
+        ctx.lineWidth = hovered ? 2.4 : 1.4;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = hovered ? "rgba(18, 22, 34, 0.88)" : "rgba(10, 14, 24, 0.82)";
+        ctx.fill();
+        ctx.strokeStyle = hovered ? "rgba(242, 193, 78, 0.35)" : "rgba(248, 250, 252, 0.14)";
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      }
 
-      // Code pill
-      drawPill(x + 18, y + 16, lvl.code, C.goldBright, "rgba(242, 193, 78, 0.14)", "rgba(242, 193, 78, 0.4)");
+      // Level Code Pill
+      drawPill(
+        cxCard + 18,
+        y + 16,
+        lvl.code,
+        unlocked ? C.goldBright : C.textDim,
+        unlocked ? "rgba(242, 193, 78, 0.14)" : "rgba(248, 250, 252, 0.05)",
+        unlocked ? "rgba(242, 193, 78, 0.44)" : "rgba(248, 250, 252, 0.16)"
+      );
 
-      // Stars top-right
-      drawStars(x + cardW - 68, y + 28, saved.stars, 3, 7.5, 20);
+      // Stars (unlocked) or Lock Badge (locked)
+      if (unlocked) {
+        drawStars(cxCard + cardW - 68, y + 28, saved.stars, 3, 7.5, 20);
+      } else {
+        drawLockIcon(cxCard + cardW - 36, y + 32, 0.82, hovered ? C.gold : C.textMuted);
+      }
 
-      // Level title
+      // Level Title
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillStyle = C.white;
+      ctx.fillStyle = unlocked ? C.white : C.textMuted;
       ctx.font = `700 22px ${CFG.FONTS.display}`;
-      ctx.fillText(lvl.name, x + 18, y + 52);
+      ctx.fillText(lvl.name, cxCard + 18, y + 52);
 
-      // Description
-      ctx.fillStyle = C.textSoft;
-      ctx.font = `600 13px ${CFG.FONTS.display}`;
-      wrapText(lvl.description, x + 18, y + 84, cardW - 36, 18);
+      // Prominent TARGET SCORE band
+      roundRectPath(ctx, cxCard + 18, y + 86, cardW - 36, 36, 10);
+      ctx.fillStyle = unlocked ? "rgba(242, 193, 78, 0.10)" : "rgba(248, 250, 252, 0.04)";
+      ctx.fill();
+      ctx.strokeStyle = unlocked ? "rgba(242, 193, 78, 0.34)" : "rgba(248, 250, 252, 0.10)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-      // Footer bar
-      ctx.fillStyle = "rgba(248, 250, 252, 0.12)";
-      ctx.fillRect(x + 18, y + 130, cardW - 36, 1);
-
-      ctx.fillStyle = C.textMuted;
-      ctx.font = `700 11px ${CFG.FONTS.mono}`;
-      ctx.fillText(`${lvl.targetLocks} LOCKS • ${lvl.timeLimit}s • ${lvl.integrity} SEALS`, x + 18, y + 146);
+      ctx.fillStyle = unlocked ? C.textSoft : C.textDim;
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
+      ctx.fillText("TARGET SCORE", cxCard + 30, y + 98);
 
       ctx.textAlign = "right";
-      ctx.fillStyle = saved.bestScore > 0 ? C.goldBright : C.white;
-      ctx.fillText(saved.bestScore > 0 ? `BEST ${saved.bestScore.toLocaleString()}` : "LAUNCH →", x + cardW - 18, y + 146);
+      ctx.fillStyle = unlocked ? C.goldBright : C.textMuted;
+      ctx.font = `700 18px ${CFG.FONTS.mono}`;
+      ctx.fillText(lvl.targetScore.toLocaleString(), cxCard + cardW - 30, y + 94);
+
+      // Footer info
+      ctx.textAlign = "left";
+      ctx.fillStyle = unlocked ? C.textMuted : C.textDim;
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      if (unlocked) {
+        ctx.fillText(`${lvl.targetLocks} LOCKS • ${lvl.timeLimit}s`, cxCard + 18, y + 144);
+        ctx.textAlign = "right";
+        ctx.fillStyle = saved.bestScore > 0 ? C.goldBright : C.white;
+        ctx.fillText(
+          saved.bestScore > 0 ? `BEST ${saved.bestScore.toLocaleString()}` : "PLAY →",
+          cxCard + cardW - 18,
+          y + 144
+        );
+      } else {
+        ctx.fillText(`WIN LVL ${lvl.id - 1} TO UNLOCK`, cxCard + 18, y + 144);
+        ctx.textAlign = "right";
+        ctx.fillStyle = C.textDim;
+        ctx.fillText("LOCKED", cxCard + cardW - 18, y + 144);
+      }
     });
 
+    // Centered locked feedback toast (if user clicks a locked level)
+    if (lockedNoticeTimer > 0 && lockedNotice) {
+      ctx.save();
+      ctx.globalAlpha = clamp(lockedNoticeTimer, 0, 1);
+      roundRectPath(ctx, px + pw / 2 - 190, py + ph - 72, 380, 44, 12);
+      ctx.fillStyle = "rgba(240, 92, 111, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(240, 92, 111, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = C.white;
+      ctx.font = `700 14px ${CFG.FONTS.display}`;
+      ctx.fillText(lockedNotice, px + pw / 2, py + ph - 50);
+      ctx.restore();
+    }
+
+    // Back Button to return to Menu
     drawButton({
       id: "levels_back",
       x: px + 42,
       y: py + ph - 72,
-      w: 192,
+      w: 168,
       h: 46,
-      label: "BACK TO MENU",
+      label: "BACK",
       variant: "ghost",
-      fontSize: 15,
+      fontSize: 16,
       radius: 12,
       onClick: () => {
         Sound.uiClick();
@@ -1963,7 +2236,11 @@
 
     drawStars(cx - 42, py + 132, run.starsEarned, 3, 15, 42);
 
-    if (run.isNewBest) {
+    if (run.unlockedNextLevel > 0) {
+      ctx.fillStyle = C.emerald;
+      ctx.font = `700 13px ${CFG.FONTS.mono}`;
+      ctx.fillText(`LEVEL ${run.unlockedNextLevel} UNLOCKED!`, cx, py + 162);
+    } else if (run.isNewBest) {
       ctx.fillStyle = C.goldBright;
       ctx.font = `700 13px ${CFG.FONTS.mono}`;
       ctx.fillText("★ NEW LEVEL BEST ★", cx, py + 162);
@@ -2366,6 +2643,14 @@
       return;
     }
 
+    if (key === "1" || key === "2" || key === "3" || key === "4") {
+      if (state === STATES.PLAY) {
+        e.preventDefault();
+        handlePlayClick(Number(key) - 1);
+      }
+      return;
+    }
+
     if (key === " " || key === "enter") {
       if (state === STATES.PLAY) {
         e.preventDefault();
@@ -2402,9 +2687,12 @@
     },
     startLevel,
     restart: restartCurrentLevel,
+    getUnlockedLevel: () => progress.unlockedLevel,
+    isLevelUnlocked,
     getRunSnapshot: () => ({
       state,
       level: currentLevelIndex + 1,
+      targetScore: run.level.targetScore,
       locks: run.locks,
       targetLocks: run.level.targetLocks,
       integrity: run.integrity,
