@@ -741,6 +741,16 @@
     panelBounds: { x: W - 326, y: 108, w: 298, h: 320 }
   });
 
+  const thirdFlywheel = new Flywheel({
+    id: "C",
+    label: "FLYWHEEL C",
+    x: W - 346,
+    y: 472,
+    radius: 84,
+    startRpm: 34,
+    panelBounds: { x: 790, y: 364, w: 288, h: 214 }
+  });
+
   const energyLink = {
     stress: 0,       // 0 (calm emerald/gold) -> 1 (bright amber/red)
     flowDir: 0,      // +1 A->B, -1 B->A, 0 balanced
@@ -760,12 +770,36 @@
     return state === STATES.PLAY && Boolean(run.level && run.level.splitLaneMode);
   }
 
+  function isTriangleMode() {
+    return state === STATES.PLAY && Boolean(run.level && run.level.triangleMode);
+  }
+
   function isPairOnlyMode() {
-    return isCenteredPairMode() || isSplitLaneMode();
+    return isCenteredPairMode() || isSplitLaneMode() || isTriangleMode();
+  }
+
+  function getActiveFlywheels() {
+    return isTriangleMode() ? [flywheel, partnerFlywheel, thirdFlywheel] : [flywheel, partnerFlywheel];
   }
 
   function applyFlywheelLayout(level) {
-    if (level && level.centeredPairMode) {
+    if (level && level.triangleMode) {
+      // Level 3: 3 coupled dials arranged in a clean triangle (zero overlap)
+      flywheel.x = 640;
+      flywheel.y = 276;
+      flywheel.radius = 84;
+      flywheel.panelBounds = { x: 496, y: 164, w: 288, h: 212 };
+
+      partnerFlywheel.x = 346;
+      partnerFlywheel.y = 474;
+      partnerFlywheel.radius = 84;
+      partnerFlywheel.panelBounds = { x: 202, y: 364, w: 288, h: 214 };
+
+      thirdFlywheel.x = 934;
+      thirdFlywheel.y = 474;
+      thirdFlywheel.radius = 84;
+      thirdFlywheel.panelBounds = { x: 790, y: 364, w: 288, h: 214 };
+    } else if (level && level.centeredPairMode) {
       // Level 1: 2 big coupled dials framed cleanly right in the center
       flywheel.x = 416;
       flywheel.y = 398;
@@ -788,7 +822,7 @@
       partnerFlywheel.radius = 118;
       partnerFlywheel.panelBounds = { x: W - 428, y: 196, w: 360, h: 382 };
     } else {
-      // Levels 3–5: symmetrical side flywheels flanking the central eclipse dial
+      // Levels 4–5: symmetrical side flywheels flanking the central eclipse dial
       flywheel.x = CFG.FLYWHEEL.CENTER_X;
       flywheel.y = CFG.FLYWHEEL.CENTER_Y;
       flywheel.radius = CFG.FLYWHEEL.RADIUS;
@@ -845,22 +879,36 @@
     };
   }
 
+  function getDialShadowCoverage(dialIndex) {
+    if (!run.shadowEnabled || state !== STATES.PLAY) return 0;
+    if (run.shadowSweepMode === "single") {
+      return run.shadowDialIndex === dialIndex ? 0.92 : 0;
+    }
+    const dials = getActiveFlywheels();
+    const d = dials[dialIndex];
+    return d ? getShadowCoverage(d.x) : 0;
+  }
+
   function coolFlywheel(target = flywheel, amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
     // Support legacy coolFlywheel(amount) signature if called with a number
     if (typeof target === "number") {
       amount = target;
       target = flywheel;
     }
-    const partner = target === flywheel ? partnerFlywheel : flywheel;
-    const sharedRelief = amount * CFG.FLYWHEEL.PARTNER_COOL_SHARE;
+    const dials = getActiveFlywheels();
+    const targetIdx = Math.max(0, dials.indexOf(target));
+    const others = dials.filter((d) => d !== target);
+    const sharedRelief = amount * (isTriangleMode() ? 0.25 : CFG.FLYWHEEL.PARTNER_COOL_SHARE);
 
     target.cool(amount);
-    partner.cool(sharedRelief);
+    for (const p of others) {
+      p.cool(sharedRelief);
+    }
 
     energyLink.calmPulse = 1.0;
     energyLink.calmDir = target === flywheel ? 1 : -1;
 
-    const inShadow = run.shadowEnabled && getShadowCoverage(target.x) > 0.25;
+    const inShadow = run.shadowEnabled && getDialShadowCoverage(targetIdx) > 0.25;
     if (inShadow) {
       const shadowCoolBonus = CFG.SCORING.SAFE_ZONE_SCORE * 2; // 2x shadow bonus (+20)
       run.score += shadowCoolBonus;
@@ -880,7 +928,9 @@
 
     Sound.coolVent();
     spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
-    spawnFloater(partner.x, partner.y - partner.radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
+    if (!isTriangleMode() && others[0]) {
+      spawnFloater(others[0].x, others[0].y - others[0].radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -956,6 +1006,10 @@
 
       // Sweeping translucent eclipse shadow across the canvas (speed from src/config.js)
       shadowEnabled: level.shadowsEnabled !== false && (level.shadowSpeed || 0) > 0,
+      shadowSweepMode: level.shadowSweepMode || "horizontal", // "horizontal" | "single"
+      shadowDialIndex: 0,
+      shadowDwellTimer: level.shadowDwellTime || 3.4,
+      shadowDwellTime: level.shadowDwellTime || 3.4,
       shadowX: -160,
       shadowDir: 1,
       shadowSpeed: level.shadowSpeed || 0,
@@ -1032,8 +1086,12 @@
     const startB = targetLvl.partnerStartRpm !== undefined
       ? targetLvl.partnerStartRpm
       : CFG.FLYWHEEL.PARTNER_START_RPM;
+    const startC = targetLvl.thirdStartRpm !== undefined
+      ? targetLvl.thirdStartRpm
+      : 34;
     flywheel.reset(baseSpin, startA);
     partnerFlywheel.reset(baseSpin * 0.94, startB);
+    thirdFlywheel.reset(baseSpin * 0.92, startC);
     energyLink.stress = 0;
     energyLink.flowDir = 0;
     energyLink.heatTransfer = 0;
@@ -1392,34 +1450,63 @@
     const angularDelta = (run.direction * run.instantSpeed + run.tidePull) * dt;
     run.needleAngle = normalizeAngle(run.needleAngle + angularDelta);
 
-    // Orbiting Penumbra shadow sweep bonus band & full-canvas eclipse shadow sweep
+    // Orbiting Penumbra shadow sweep bonus band & eclipse shadow sweep
     run.penumbraAngle = normalizeAngle(run.penumbraAngle + run.penumbraSpeed * dt);
-    if (run.shadowEnabled && run.shadowSpeed > 0) {
-      run.shadowX += run.shadowDir * run.shadowSpeed * dt;
-      const minX = -run.shadowWidth * 0.65;
-      const maxX = W + run.shadowWidth * 0.65;
-      if (run.shadowX > maxX) {
-        run.shadowX = maxX;
-        run.shadowDir = -1;
-      } else if (run.shadowX < minX) {
-        run.shadowX = minX;
-        run.shadowDir = 1;
+    if (run.shadowEnabled) {
+      if (run.shadowSweepMode === "single") {
+        // Level 3: cycle penumbra shadow cleanly across one dial at a time (0 -> 1 -> 2)
+        run.shadowDwellTimer -= dt;
+        if (run.shadowDwellTimer <= 0) {
+          run.shadowDwellTimer = run.shadowDwellTime;
+          run.shadowDialIndex = (run.shadowDialIndex + 1) % 3;
+        }
+        const activeD = getActiveFlywheels()[run.shadowDialIndex] || flywheel;
+        run.shadowX = activeD.x;
+      } else if (run.shadowSpeed > 0) {
+        run.shadowX += run.shadowDir * run.shadowSpeed * dt;
+        const minX = -run.shadowWidth * 0.65;
+        const maxX = W + run.shadowWidth * 0.65;
+        if (run.shadowX > maxX) {
+          run.shadowX = maxX;
+          run.shadowDir = -1;
+        } else if (run.shadowX < minX) {
+          run.shadowX = minX;
+          run.shadowDir = 1;
+        }
       }
     }
 
-    // Update paired flywheels (0–100 RPM, redline at 85)
-    flywheel.hovered = state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y);
-    partnerFlywheel.hovered = state === STATES.PLAY && partnerFlywheel.containsPoint(pointer.x, pointer.y);
-    flywheel.update(dt);
-    partnerFlywheel.update(dt);
+    // Update coupled flywheels (0–100 RPM, redline at 85)
+    const activeDials = getActiveFlywheels();
+    for (const d of activeDials) {
+      d.hovered = state === STATES.PLAY && d.containsPoint(pointer.x, pointer.y);
+      d.update(dt);
+    }
 
-    // Coupled thermal transfer: if one dial gets hot, push a little heat to its partner
+    // Coupled thermal transfer: if one dial gets hot, push a little heat to cooler partner(s)
     const hotThreshold = CFG.FLYWHEEL.HEAT_TRANSFER_THRESHOLD;
     const transferRate = CFG.FLYWHEEL.HEAT_TRANSFER_RATE;
     let heatFlow = 0;
     let flowDir = 0;
 
-    if (flywheel.rpm > hotThreshold && flywheel.rpm > partnerFlywheel.rpm + 1.5) {
+    if (isTriangleMode()) {
+      for (let i = 0; i < activeDials.length; i++) {
+        const src = activeDials[i];
+        if (src.rpm > hotThreshold) {
+          const excess = src.rpm - hotThreshold;
+          const push = excess * transferRate * 0.6 * dt;
+          for (let j = 0; j < activeDials.length; j++) {
+            if (i === j) continue;
+            const dst = activeDials[j];
+            if (src.rpm > dst.rpm + 1.5) {
+              dst.targetRpm = clamp(dst.targetRpm + push, 0, dst.maxRpm);
+              heatFlow = Math.max(heatFlow, push / Math.max(dt, 0.001));
+              flowDir = 1;
+            }
+          }
+        }
+      }
+    } else if (flywheel.rpm > hotThreshold && flywheel.rpm > partnerFlywheel.rpm + 1.5) {
       const excess = flywheel.rpm - hotThreshold;
       const push = excess * transferRate * dt;
       partnerFlywheel.targetRpm = clamp(partnerFlywheel.targetRpm + push, 0, partnerFlywheel.maxRpm);
@@ -1433,7 +1520,7 @@
       flowDir = -1; // B -> A
     }
 
-    const peakRpm = Math.max(flywheel.rpm, partnerFlywheel.rpm);
+    const peakRpm = Math.max(...activeDials.map((d) => d.rpm));
     const stressTarget = clamp((peakRpm - 30) / (flywheel.maxRpm - 30), 0, 1);
     energyLink.stress = lerp(energyLink.stress, stressTarget, Math.min(1, dt * 6));
     energyLink.flowDir = flowDir;
@@ -1481,8 +1568,8 @@
       if (sp.life <= 0) linkSparks.splice(i, 1);
     }
 
-    // Award +10 score periodically while BOTH dials stay in the SAFE zone
-    if (flywheel.getZone() === "SAFE" && partnerFlywheel.getZone() === "SAFE") {
+    // Award +10 score periodically while ALL active dials stay in the SAFE zone
+    if (activeDials.every((d) => d.getZone() === "SAFE")) {
       run.safeZoneTimer += dt;
       if (run.safeZoneTimer >= CFG.SCORING.SAFE_ZONE_INTERVAL) {
         run.safeZoneTimer -= CFG.SCORING.SAFE_ZONE_INTERVAL;
@@ -1547,6 +1634,46 @@
 
   function drawSweepingEclipseShadow() {
     if (!run.shadowEnabled || state !== STATES.PLAY) return;
+
+    // On Level 3 triangle mode, sweep the penumbra shadow over ONE dial at a time
+    if (run.shadowSweepMode === "single") {
+      const dials = getActiveFlywheels();
+      const target = dials[run.shadowDialIndex];
+      if (!target) return;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
+      const sr = target.radius + 32;
+
+      ctx.save();
+      const grad = ctx.createRadialGradient(target.x, target.y, target.radius * 0.25, target.x, target.y, sr);
+      grad.addColorStop(0, "rgba(2, 4, 14, 0.52)");
+      grad.addColorStop(0.65, "rgba(4, 7, 18, 0.34)");
+      grad.addColorStop(1, "rgba(4, 7, 18, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, sr, 0, TAU);
+      ctx.fill();
+
+      // Keep the luminous golden rim crisp so the shadowed dial is always fair & rewards 2x bonus
+      ctx.strokeStyle = `rgba(255, 235, 176, ${0.65 + pulse * 0.3})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, target.radius + 8, 0, TAU);
+      ctx.stroke();
+
+      roundRectPath(ctx, target.x - 54, target.y + target.radius + 14, 108, 22, 11);
+      ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+      ctx.fill();
+      ctx.strokeStyle = C.goldBright;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = C.goldBright;
+      ctx.font = `700 10px ${CFG.FONTS.mono}`;
+      ctx.fillText("2x SHADOW!", target.x, target.y + target.radius + 25.5);
+      ctx.restore();
+      return;
+    }
     const half = run.shadowWidth * 0.5;
     const x0 = run.shadowX - half;
     const x1 = run.shadowX + half;
@@ -2236,10 +2363,10 @@
     ctx.fillStyle = "rgba(248, 250, 252, 0.14)";
     ctx.fillRect(barX + 452, barY + 14, 1.5, barH - 28);
 
-    // 2. CENTER: Heat / Stability Bar (peak of paired flywheels, Redline Danger at 85+)
+    // 2. CENTER: Heat / Stability Bar (peak of all active flywheels, Redline Danger at 85+)
     const heatX = barX + 476;
     const heatW = 436;
-    const peakDisplayRpm = Math.max(flywheel.displayRpm, partnerFlywheel.displayRpm);
+    const peakDisplayRpm = Math.max(...getActiveFlywheels().map((d) => d.displayRpm));
     const rpmRatio = clamp(peakDisplayRpm / flywheel.maxRpm, 0, 1);
     const zone = peakDisplayRpm >= flywheel.redlineRpm
       ? "REDLINE"
@@ -2596,7 +2723,183 @@
     });
   }
 
+  function drawTriangleLinks() {
+    const s = energyLink.stress;
+    const calm = energyLink.calmPulse;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * (4 + s * 10));
+
+    let r, g, b;
+    if (calm > 0.25 && s < 0.72) {
+      r = Math.round(lerp(242, 58, calm));
+      g = Math.round(lerp(193, 214, calm));
+      b = Math.round(lerp(78, 163, calm));
+    } else if (s < 0.5) {
+      const t = s * 2;
+      r = Math.round(lerp(58, 245, t));
+      g = Math.round(lerp(214, 158, t));
+      b = Math.round(lerp(163, 11, t));
+    } else {
+      const t = (s - 0.5) * 2;
+      r = Math.round(lerp(245, 255, t));
+      g = Math.round(lerp(158, 62, t));
+      b = Math.round(lerp(11, 86, t));
+    }
+
+    const coreColor = `rgb(${r}, ${g}, ${b})`;
+    const glowColor = `rgba(${r}, ${g}, ${b}, ${0.18 + s * 0.24 + pulse * 0.08})`;
+    const midGlow = `rgba(${r}, ${g}, ${b}, ${0.34 + s * 0.34 + pulse * 0.1})`;
+
+    const pts = [
+      [flywheel.x, flywheel.y],
+      [partnerFlywheel.x, partnerFlywheel.y],
+      [thirdFlywheel.x, thirdFlywheel.y]
+    ];
+    const edges = [[0, 1], [1, 2], [2, 0]];
+
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let e = 0; e < edges.length; e++) {
+      const [i, j] = edges[e];
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[j];
+
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = 14 + s * 8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = midGlow;
+      ctx.lineWidth = 6 + s * 4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2.4 + s * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      // Traveling energy pulses along each edge of the triangle
+      for (let k = 0; k < 2; k++) {
+        const t = (elapsedTime * (0.55 + s * 0.85) + k * 0.5 + e * 0.2) % 1;
+        const nx = lerp(x1, x2, t);
+        const ny = lerp(y1, y2, t);
+        ctx.fillStyle = calm > 0.25 ? "#b8ffea" : "#fff8e8";
+        ctx.beginPath();
+        ctx.arc(nx, ny, 3.2 + s * 1.2, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTrianglePlayHUD() {
+    // Draw glowing triangle energy conduits behind the 3 dial panels
+    drawTriangleLinks();
+
+    const cards = [
+      { fw: flywheel, idx: 0, title: "DIAL 1  •  KEY 1" },
+      { fw: partnerFlywheel, idx: 1, title: "DIAL 2  •  KEY 2" },
+      { fw: thirdFlywheel, idx: 2, title: "DIAL 3  •  KEY 3" }
+    ];
+
+    for (const c of cards) {
+      const p = c.fw.panelBounds;
+      const shadowed = getDialShadowCoverage(c.idx) > 0.25;
+      drawGlassPanel(
+        p.x,
+        p.y,
+        p.w,
+        p.h,
+        c.fw.getZone() === "REDLINE"
+          ? "rgba(240, 92, 111, 0.72)"
+          : shadowed
+          ? C.goldBright
+          : C.panelBorder,
+        20
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = c.fw.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
+      ctx.fillText(c.title, p.x + 18, p.y + 14);
+      ctx.textAlign = "right";
+      ctx.fillStyle = C.crimson;
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      ctx.fillText("RL 85", p.x + p.w - 18, p.y + 15);
+      ctx.textAlign = "left";
+      c.fw.draw(ctx, elapsedTime, getDialShadowCoverage(c.idx));
+    }
+
+    // Hint pill below the triangle
+    const hw = 480;
+    const hh = 48;
+    const hx = (W - hw) / 2;
+    const hy = 602;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 3.8);
+    roundRectPath(ctx, hx, hy, hw, hh, 24);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = `rgba(242, 193, 78, ${0.52 + pulse * 0.36})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 19px ${CFG.FONTS.display}`;
+    ctx.fillText(run.level.hint || "Click or press 1, 2 & 3 to align!", W / 2, hy + hh / 2 + 1);
+
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      `ALL 3 SAFE (+10 PTS)  •  HIT ${run.level.targetScore} TO UNLOCK LEVEL 4`,
+      W / 2,
+      674
+    );
+
+    drawButton({
+      id: "hud_levels",
+      x: W - 266,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "LEVELS",
+      variant: "secondary",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.LEVELS);
+      }
+    });
+    drawButton({
+      id: "hud_menu",
+      x: W - 144,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "MENU",
+      variant: "ghost",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.MENU);
+      }
+    });
+  }
+
   function drawPlayHUD() {
+    if (isTriangleMode()) {
+      drawTrianglePlayHUD();
+      return;
+    }
     if (isPairOnlyMode()) {
       drawCenteredPairPlayHUD();
       return;
@@ -3899,7 +4202,7 @@
 
     const overDial =
       state === STATES.PLAY &&
-      (flywheel.containsPoint(pointer.x, pointer.y) || partnerFlywheel.containsPoint(pointer.x, pointer.y));
+      getActiveFlywheels().some((d) => d.containsPoint(pointer.x, pointer.y));
     canvas.style.cursor = pointer.hoveredId || overDial
       ? "pointer"
       : state === STATES.PLAY
@@ -3955,14 +4258,12 @@
     }
 
     if (state === STATES.PLAY) {
-      // Clicking either paired Flywheel dial cools it smoothly & slightly helps its partner
-      if (flywheel.containsPoint(pos.x, pos.y)) {
-        coolFlywheel(flywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
-        return;
-      }
-      if (partnerFlywheel.containsPoint(pos.x, pos.y)) {
-        coolFlywheel(partnerFlywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
-        return;
+      // Clicking any active coupled Flywheel dial cools it smoothly & slightly helps its partners
+      for (const d of getActiveFlywheels()) {
+        if (d.containsPoint(pos.x, pos.y)) {
+          coolFlywheel(d, CFG.FLYWHEEL.COOL_PER_CLICK);
+          return;
+        }
       }
       if (isPairOnlyMode()) {
         // Forgiving pair-only mode: clicking anywhere gently cools both dials
@@ -4002,7 +4303,13 @@
       if (state === STATES.PLAY) {
         e.preventDefault();
         const idx = Number(key) - 1;
-        if (isSplitLaneMode()) {
+        if (isTriangleMode()) {
+          // Level 3: simple controls — Keys 1, 2, 3 align/cool Dials 1, 2, 3 in the triangle
+          if (idx >= 0 && idx < 3) {
+            coolFlywheel(getActiveFlywheels()[idx], CFG.FLYWHEEL.COOL_PER_CLICK);
+            run.keyFlash[idx] = 1.0;
+          }
+        } else if (isSplitLaneMode()) {
           // Level 2: simple controls — Key 1 cools Left Lane, Key 3 cools Right Lane (2/4 ignored or gentle)
           if (idx === 0) {
             coolFlywheel(flywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
@@ -4063,9 +4370,12 @@
     isLevelUnlocked,
     getFlywheel: () => flywheel,
     getPartnerFlywheel: () => partnerFlywheel,
+    getThirdFlywheel: () => thirdFlywheel,
     getEnergyLink: () => ({ ...energyLink, sparkCount: linkSparks.length }),
     getShadowState: () => ({
       enabled: run.shadowEnabled,
+      mode: run.shadowSweepMode,
+      dialIndex: run.shadowDialIndex,
       x: run.shadowX,
       speed: run.shadowSpeed,
       width: run.shadowWidth,

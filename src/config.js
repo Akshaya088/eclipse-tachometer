@@ -196,16 +196,25 @@
       {
         id: 3,
         code: "LVL 3",
-        name: "TWIN CORONA",
-        tag: "MOVING GATE",
-        targetScore: 3000,
+        name: "TRIANGLE LOCK",
+        tag: "3 COUPLED DIALS",
+        targetScore: 450,
         speedRating: 3,
-        description: "Drifting corona gate with an active redline hazard.",
+        description: "3 coupled dials in a triangle. Shadow sweeps 1 dial at a time.",
+        hint: "Click or press 1, 2 & 3 to align!",
+        triangleMode: true,
+        shadowsEnabled: true,
+        shadowSweepMode: "single", // sweeps across one dial at a time
+        shadowDwellTime: 3.4,      // seconds per shadowed dial
         targetLocks: 10,
-        integrity: 4,
-        timeLimit: 55,
-        baseSpeed: 2.05,
-        speedRamp: 0.13,
+        integrity: 5,
+        timeLimit: 75,
+        baseSpeed: 1.9,
+        speedRamp: 0.12,
+        flywheelSpinRate: 3.1,
+        flywheelStartRpm: 40,
+        partnerStartRpm: 36,
+        thirdStartRpm: 34,
         reverseOnHit: false,
         surgeAmp: 0.12,
         surgeFreq: 1.2,
@@ -217,9 +226,9 @@
         redlineCount: 1,
         redlineArc: 0.28,
         redlineSpeed: -0.45,
-        tideSpeed: 0.34,
-        tideFlipInterval: 7.2,
-        shadowSpeed: 135,
+        tideSpeed: 0.36,           // stronger tide reversals than Level 2 (0.24)
+        tideFlipInterval: 4.8,     // snappier reversals than Level 2 (5.5s)
+        shadowSpeed: 110,
         shadowWidth: 235
       },
       {
