@@ -273,15 +273,26 @@
         id: 5,
         code: "LVL 5",
         name: "G1209 TOTALITY",
-        tag: "FINAL ECLIPSE",
-        targetScore: 5500,
+        tag: "CORE FINALE",
+        targetScore: 1000,
         speedRating: 5,
-        description: "Twin orbiting redlines and peak eclipse convergence.",
+        description: "4 tightly coupled dials & central core. Dynamic tide bursts!",
+        hint: "Keep all 4 safe for combo streaks! Keys 1–4 or click core.",
+        finaleMode: true,
+        shadowsEnabled: true,
+        shadowSweepMode: "dual",
+        tideBurstEnabled: true,    // dynamic tide bursts!
+        sparkleThreshold: 800,     // golden eclipse sparkles after passing 800 score
         targetLocks: 14,
-        integrity: 3,
-        timeLimit: 65,
-        baseSpeed: 2.45,
-        speedRamp: 0.15,
+        integrity: 5,
+        timeLimit: 95,
+        baseSpeed: 2.35,
+        speedRamp: 0.14,
+        flywheelSpinRate: 3.5,
+        flywheelStartRpm: 42,
+        partnerStartRpm: 38,
+        thirdStartRpm: 40,
+        fourthStartRpm: 36,
         reverseOnHit: true,
         surgeAmp: 0.34,
         surgeFreq: 2.45,
@@ -293,10 +304,10 @@
         redlineCount: 2,
         redlineArc: 0.24,
         redlineSpeed: -0.78,
-        tideSpeed: 0.56,
-        tideFlipInterval: 5.6,
-        shadowSpeed: 230,
-        shadowWidth: 260
+        tideSpeed: 0.50,
+        tideFlipInterval: 3.4,
+        shadowSpeed: 175,
+        shadowWidth: 220
       }
     ]
   };

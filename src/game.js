@@ -771,6 +771,7 @@
   };
 
   let linkSparks = [];
+  let goldenSparkles = [];
 
   function isCenteredPairMode() {
     return state === STATES.PLAY && Boolean(run.level && run.level.centeredPairMode);
@@ -788,18 +789,43 @@
     return state === STATES.PLAY && Boolean(run.level && run.level.quadMode);
   }
 
+  function isFinaleMode() {
+    return state === STATES.PLAY && Boolean(run.level && run.level.finaleMode);
+  }
+
   function isPairOnlyMode() {
-    return isCenteredPairMode() || isSplitLaneMode() || isTriangleMode() || isQuadMode();
+    return isCenteredPairMode() || isSplitLaneMode() || isTriangleMode() || isQuadMode() || isFinaleMode();
   }
 
   function getActiveFlywheels() {
-    if (isQuadMode()) return [flywheel, partnerFlywheel, thirdFlywheel, fourthFlywheel];
+    if (isQuadMode() || isFinaleMode()) return [flywheel, partnerFlywheel, thirdFlywheel, fourthFlywheel];
     if (isTriangleMode()) return [flywheel, partnerFlywheel, thirdFlywheel];
     return [flywheel, partnerFlywheel];
   }
 
   function applyFlywheelLayout(level) {
-    if (level && level.quadMode) {
+    if (level && level.finaleMode) {
+      // Level 5: 4 tightly coupled dials framing a glowing Central Core (640, 382)
+      flywheel.x = 374;
+      flywheel.y = 274;
+      flywheel.radius = 78;
+      flywheel.panelBounds = { x: 218, y: 164, w: 312, h: 206 };
+
+      partnerFlywheel.x = 906;
+      partnerFlywheel.y = 274;
+      partnerFlywheel.radius = 78;
+      partnerFlywheel.panelBounds = { x: 750, y: 164, w: 312, h: 206 };
+
+      thirdFlywheel.x = 374;
+      thirdFlywheel.y = 494;
+      thirdFlywheel.radius = 78;
+      thirdFlywheel.panelBounds = { x: 218, y: 384, w: 312, h: 206 };
+
+      fourthFlywheel.x = 906;
+      fourthFlywheel.y = 494;
+      fourthFlywheel.radius = 78;
+      fourthFlywheel.panelBounds = { x: 750, y: 384, w: 312, h: 206 };
+    } else if (level && level.quadMode) {
       // Level 4: 4 coupled dials arranged cleanly on Upper & Lower rows (2x2 grid)
       flywheel.x = 416;
       flywheel.y = 276;
@@ -935,7 +961,7 @@
     const dials = getActiveFlywheels();
     const targetIdx = Math.max(0, dials.indexOf(target));
     const others = dials.filter((d) => d !== target);
-    const sharedRelief = amount * (isQuadMode() ? 0.2 : isTriangleMode() ? 0.25 : CFG.FLYWHEEL.PARTNER_COOL_SHARE);
+    const sharedRelief = amount * (isFinaleMode() ? 0.28 : isQuadMode() ? 0.2 : isTriangleMode() ? 0.25 : CFG.FLYWHEEL.PARTNER_COOL_SHARE);
 
     target.cool(amount);
     for (const p of others) {
@@ -965,7 +991,7 @@
 
     Sound.coolVent();
     spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
-    if (!isTriangleMode() && !isQuadMode() && others[0]) {
+    if (!isTriangleMode() && !isQuadMode() && !isFinaleMode() && others[0]) {
       spawnFloater(others[0].x, others[0].y - others[0].radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
     }
   }
@@ -1040,6 +1066,8 @@
       tidePull: -level.tideSpeed,
       tideWaveOffset: 0,
       tideFlipFlash: 0,
+      tideBurstTimer: 4.5,
+      tideBurstActive: 0, // > 0 while a dynamic tide burst surges
 
       // Sweeping translucent eclipse shadow across the canvas (speed from src/config.js)
       shadowEnabled: level.shadowsEnabled !== false && (level.shadowSpeed || 0) > 0,
@@ -1060,9 +1088,13 @@
       penumbraSpeed: -0.62 - (level.id - 1) * 0.08,
       penumbraBonuses: 0,
 
-      // Safe-zone +10 score accumulator
+      // Safe-zone +10 score accumulator & combo streak tracking
       safeZoneTimer: 0,
       safeZoneTicks: 0,
+      safeStreak: 0,
+      maxSafeStreak: 0,
+      goldenSparklesActive: false,
+      sparkleTimer: 0,
 
       // Visual flash for keys 1-4 cool/align nodes
       keyFlash: [0, 0, 0, 0],
@@ -1140,6 +1172,7 @@
     energyLink.calmPulse = 0;
     energyLink.sparkTimer = 0;
     linkSparks = [];
+    goldenSparkles = [];
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -1483,9 +1516,25 @@
       run.tideFlipFlash = 1.0;
       Sound.tideFlip(run.tideState === "FLOOD");
     }
-    const targetPull = run.tideDir * run.tideSpeed;
+    // Dynamic tide bursts on Level 5
+    if (run.level.tideBurstEnabled) {
+      if (run.tideBurstActive > 0) {
+        run.tideBurstActive = Math.max(0, run.tideBurstActive - dt);
+      } else {
+        run.tideBurstTimer -= dt;
+        if (run.tideBurstTimer <= 0) {
+          run.tideBurstActive = 1.6;
+          run.tideBurstTimer = 4.6 + Math.random() * 2.4;
+          run.tideFlipFlash = 1.0;
+          Sound.tideFlip(run.tideState === "FLOOD");
+          spawnFloater(W / 2, 162, "TIDE BURST!", run.tideState, C.goldBright);
+        }
+      }
+    }
+    const burstMult = run.tideBurstActive > 0 ? 1.85 : 1.0;
+    const targetPull = run.tideDir * run.tideSpeed * burstMult;
     run.tidePull = lerp(run.tidePull, targetPull, Math.min(1, dt * CFG.TIDE.PULL_SMOOTHING));
-    run.tideWaveOffset += run.tideDir * (1.8 + run.tideSpeed * 4.2) * dt;
+    run.tideWaveOffset += run.tideDir * (1.8 + run.tideSpeed * burstMult * 4.2) * dt;
     if (run.tideFlipFlash > 0) run.tideFlipFlash = Math.max(0, run.tideFlipFlash - dt * 2.5);
 
     run.instantSpeed = run.speed * surge;
@@ -1539,12 +1588,13 @@
     let heatFlow = 0;
     let flowDir = 0;
 
-    if (isTriangleMode() || isQuadMode()) {
+    if (isTriangleMode() || isQuadMode() || isFinaleMode()) {
+      const coupleFactor = isFinaleMode() ? 0.72 : isQuadMode() ? 0.45 : 0.6;
       for (let i = 0; i < activeDials.length; i++) {
         const src = activeDials[i];
         if (src.rpm > hotThreshold) {
           const excess = src.rpm - hotThreshold;
-          const push = excess * transferRate * (isQuadMode() ? 0.45 : 0.6) * dt;
+          const push = excess * transferRate * coupleFactor * dt;
           for (let j = 0; j < activeDials.length; j++) {
             if (i === j) continue;
             const dst = activeDials[j];
@@ -1618,21 +1668,40 @@
       if (sp.life <= 0) linkSparks.splice(i, 1);
     }
 
-    // Award +10 score periodically while ALL active dials stay in the SAFE zone
+    // Award +10 score periodically while ALL active dials stay in the SAFE zone (with combo streaks!)
     if (activeDials.every((d) => d.getZone() === "SAFE")) {
       run.safeZoneTimer += dt;
       if (run.safeZoneTimer >= CFG.SCORING.SAFE_ZONE_INTERVAL) {
         run.safeZoneTimer -= CFG.SCORING.SAFE_ZONE_INTERVAL;
         run.safeZoneTicks += 1;
-        run.score += CFG.SCORING.SAFE_ZONE_SCORE;
+        run.safeStreak += 1;
+        if (run.safeStreak > run.maxSafeStreak) run.maxSafeStreak = run.safeStreak;
+
+        const streakMult = isFinaleMode()
+          ? Math.min(1 + Math.floor((run.safeStreak - 1) / 2) * 0.5, 3.0)
+          : 1.0;
+        const pts = Math.round(CFG.SCORING.SAFE_ZONE_SCORE * streakMult);
+        run.score += pts;
+
         spawnFloater(
           D.CENTER_X,
-          isPairOnlyMode() ? 248 : D.CENTER_Y - D.OUTER_RADIUS + 8,
-          `+${CFG.SCORING.SAFE_ZONE_SCORE}`,
-          "SAFE ZONE",
-          C.emerald
+          isFinaleMode() ? 310 : isPairOnlyMode() ? 248 : D.CENTER_Y - D.OUTER_RADIUS + 8,
+          `+${pts}`,
+          streakMult > 1 ? `SAFE STREAK x${streakMult.toFixed(1).replace(/\.0$/, "")}!` : "SAFE ZONE",
+          streakMult > 1 ? C.goldBright : C.emerald
         );
-        // On pair-only levels (Level 1 -> unlocks 2, Level 2 -> unlocks 3), hitting target score wins immediately
+
+        // Activate golden eclipse sparkles after passing threshold (800 on Level 5)
+        const sparkleGate = run.level.sparkleThreshold || 0;
+        if (sparkleGate > 0 && run.score >= sparkleGate && !run.goldenSparklesActive) {
+          run.goldenSparklesActive = true;
+          totalityFlare = 0.85;
+          triggerFlash(C.goldBright, 0.25);
+          spawnBurst(W / 2, 382, C.goldBright, 36, 90, 320, 0.9);
+          spawnFloater(W / 2, 340, "TOTALITY SPARKLES!", `${sparkleGate}+ SCORE`, C.goldBright);
+        }
+
+        // On multi-dial / finale levels, hitting target score wins immediately
         if (isPairOnlyMode() && run.score >= run.level.targetScore) {
           triggerWin();
           return;
@@ -1640,6 +1709,36 @@
       }
     } else {
       run.safeZoneTimer = 0;
+      run.safeStreak = 0;
+    }
+
+    // Golden eclipse sparkles continuously shimmer once past 800 score on Level 5
+    const sparkleGate = run.level.sparkleThreshold || 0;
+    if (sparkleGate > 0 && run.score >= sparkleGate) {
+      run.goldenSparklesActive = true;
+      run.sparkleTimer += dt;
+      if (run.sparkleTimer >= 0.055 && goldenSparkles.length < 56) {
+        run.sparkleTimer = 0;
+        const a = Math.random() * TAU;
+        const dist = 60 + Math.random() * 240;
+        goldenSparkles.push({
+          x: W / 2 + Math.cos(a) * dist,
+          y: 382 + Math.sin(a) * (dist * 0.72),
+          vx: Math.cos(a) * (16 + Math.random() * 34),
+          vy: Math.sin(a) * (14 + Math.random() * 24) - 14,
+          r: 1.5 + Math.random() * 2.8,
+          life: 0.75 + Math.random() * 0.75,
+          maxLife: 1.5,
+          phase: Math.random() * TAU
+        });
+      }
+    }
+    for (let i = goldenSparkles.length - 1; i >= 0; i--) {
+      const gs = goldenSparkles[i];
+      gs.x += gs.vx * dt;
+      gs.y += gs.vy * dt;
+      gs.life -= dt;
+      if (gs.life <= 0) goldenSparkles.splice(i, 1);
     }
 
     // Decay 1-4 key press flashes
@@ -3137,7 +3236,252 @@
     });
   }
 
+  function drawFinalePlayHUD() {
+    const coreX = W / 2;
+    const coreY = 382;
+    const coreR = 72;
+    const s = energyLink.stress;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
+
+    // Tight glowing conduits from all 4 dials into the central core + perimeter links
+    const dialList = [flywheel, partnerFlywheel, thirdFlywheel, fourthFlywheel];
+    let r, g, b;
+    if (s < 0.5) {
+      const t = s * 2;
+      r = Math.round(lerp(58, 245, t));
+      g = Math.round(lerp(214, 158, t));
+      b = Math.round(lerp(163, 11, t));
+    } else {
+      const t = (s - 0.5) * 2;
+      r = Math.round(lerp(245, 255, t));
+      g = Math.round(lerp(158, 62, t));
+      b = Math.round(lerp(11, 86, t));
+    }
+    const coreColor = `rgb(${r}, ${g}, ${b})`;
+    const glowColor = `rgba(${r}, ${g}, ${b}, ${0.22 + s * 0.25 + pulse * 0.08})`;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    // Core spokes
+    for (let i = 0; i < dialList.length; i++) {
+      const d = dialList[i];
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = 14 + s * 8;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(coreX, coreY);
+      ctx.stroke();
+
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2.6 + s * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(coreX, coreY);
+      ctx.stroke();
+
+      // Traveling energy spark along each spoke toward the core
+      const t = (elapsedTime * (0.7 + s * 0.9) + i * 0.25) % 1;
+      ctx.fillStyle = "#fff8e8";
+      ctx.beginPath();
+      ctx.arc(lerp(d.x, coreX, t), lerp(d.y, coreY, t), 3.4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Draw the 4 coupled dial panels
+    const cards = [
+      { fw: flywheel, idx: 0, title: "DIAL 1  •  KEY 1" },
+      { fw: partnerFlywheel, idx: 1, title: "DIAL 2  •  KEY 2" },
+      { fw: thirdFlywheel, idx: 2, title: "DIAL 3  •  KEY 3" },
+      { fw: fourthFlywheel, idx: 3, title: "DIAL 4  •  KEY 4" }
+    ];
+    for (const c of cards) {
+      const p = c.fw.panelBounds;
+      const shadowed = getDialShadowCoverage(c.idx) > 0.25;
+      drawGlassPanel(
+        p.x,
+        p.y,
+        p.w,
+        p.h,
+        c.fw.getZone() === "REDLINE"
+          ? "rgba(240, 92, 111, 0.72)"
+          : shadowed
+          ? C.goldBright
+          : C.panelBorder,
+        20
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = c.fw.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
+      ctx.fillText(c.title, p.x + 18, p.y + 14);
+      ctx.textAlign = "right";
+      ctx.fillStyle = C.crimson;
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      ctx.fillText("RL 85", p.x + p.w - 18, p.y + 15);
+      ctx.textAlign = "left";
+      c.fw.draw(ctx, elapsedTime, getDialShadowCoverage(c.idx));
+    }
+
+    // Glowing Central Eclipse Core
+    const corona = ctx.createRadialGradient(coreX, coreY, coreR * 0.55, coreX, coreY, coreR * 1.9);
+    corona.addColorStop(0, run.goldenSparklesActive ? "rgba(255, 232, 148, 0.85)" : "rgba(242, 193, 78, 0.55)");
+    corona.addColorStop(0.5, "rgba(242, 193, 78, 0.16)");
+    corona.addColorStop(1, "rgba(5, 8, 17, 0)");
+    ctx.fillStyle = corona;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, coreR * 1.9, 0, TAU);
+    ctx.fill();
+
+    // Progress ring wrapping the central core
+    const prog = clamp(run.score / run.level.targetScore, 0, 1);
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, coreR + 8, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = run.goldenSparklesActive ? C.goldBright : C.gold;
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, coreR + 8, -Math.PI / 2, -Math.PI / 2 + TAU * prog);
+    ctx.stroke();
+    ctx.lineCap = "butt";
+
+    // Umbra sphere core
+    const coreGrad = ctx.createRadialGradient(coreX - 14, coreY - 18, 8, coreX, coreY, coreR);
+    coreGrad.addColorStop(0, "#141d35");
+    coreGrad.addColorStop(0.68, "#060912");
+    coreGrad.addColorStop(1, "#03050a");
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, coreR, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = run.goldenSparklesActive ? C.white : C.goldBright;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Core readout (streak & score progress)
+    const streakMult = Math.min(1 + Math.floor(Math.max(0, run.safeStreak - 1) / 2) * 0.5, 3.0);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.gold;
+    ctx.font = `700 10px ${CFG.FONTS.display}`;
+    ctx.fillText("CENTRAL CORE", coreX, coreY - 30);
+
+    ctx.fillStyle = C.white;
+    ctx.font = `700 22px ${CFG.FONTS.mono}`;
+    ctx.fillText(`${Math.round(prog * 100)}%`, coreX, coreY - 4);
+
+    ctx.fillStyle = run.safeStreak > 0 ? C.emerald : C.textMuted;
+    ctx.font = `700 11px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      run.safeStreak > 0 ? `STREAK x${streakMult.toFixed(1).replace(/\.0$/, "")}` : "COOL ALL",
+      coreX,
+      coreY + 20
+    );
+
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 9px ${CFG.FONTS.display}`;
+    ctx.fillText("CLICK CORE", coreX, coreY + 38);
+
+    // Golden eclipse sparkles after passing 800 score
+    if (goldenSparkles.length > 0) {
+      for (let i = 0; i < goldenSparkles.length; i++) {
+        const gs = goldenSparkles[i];
+        const a = clamp(gs.life / gs.maxLife, 0, 1);
+        const tw = 0.55 + 0.45 * Math.sin(elapsedTime * 10 + gs.phase);
+        ctx.globalAlpha = a * tw;
+        ctx.fillStyle = i % 3 === 0 ? C.white : C.goldBright;
+        ctx.beginPath();
+        ctx.arc(gs.x, gs.y, gs.r, 0, TAU);
+        ctx.fill();
+        // Tiny 4-point star flare on brightest sparkles
+        if (gs.r > 2.6) {
+          const len = gs.r * 2.8;
+          ctx.strokeStyle = C.goldBright;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(gs.x - len, gs.y);
+          ctx.lineTo(gs.x + len, gs.y);
+          ctx.moveTo(gs.x, gs.y - len);
+          ctx.lineTo(gs.x, gs.y + len);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Hint pill below the finale grid
+    const hw = 548;
+    const hh = 46;
+    const hx = (W - hw) / 2;
+    const hy = 606;
+    roundRectPath(ctx, hx, hy, hw, hh, 23);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = run.goldenSparklesActive ? C.goldBright : C.panelBorder;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = run.goldenSparklesActive ? C.goldBright : C.white;
+    ctx.font = `700 17px ${CFG.FONTS.display}`;
+    ctx.fillText(
+      run.goldenSparklesActive
+        ? "✦ GOLDEN TOTALITY ACTIVE — REACH 1000 TO WIN! ✦"
+        : run.level.hint || "Keep all 4 safe for combo streaks! Keys 1–4 or click core.",
+      W / 2,
+      hy + hh / 2 + 1
+    );
+
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      `STREAK ${run.safeStreak}  •  TARGET ${run.level.targetScore}  •  ${run.tideBurstActive > 0 ? "TIDE BURST!" : run.tideState}`,
+      W / 2,
+      674
+    );
+
+    drawButton({
+      id: "hud_levels",
+      x: W - 266,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "LEVELS",
+      variant: "secondary",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.LEVELS);
+      }
+    });
+    drawButton({
+      id: "hud_menu",
+      x: W - 144,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "MENU",
+      variant: "ghost",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.MENU);
+      }
+    });
+  }
+
   function drawPlayHUD() {
+    if (isFinaleMode()) {
+      drawFinalePlayHUD();
+      return;
+    }
     if (isQuadMode()) {
       drawQuadPlayHUD();
       return;
@@ -4071,30 +4415,53 @@
   }
 
   function drawWinWindow() {
-    drawBackdropDim(0.58);
+    const isGameComplete = run.level.id === CFG.LEVELS.length;
+    drawBackdropDim(isGameComplete ? 0.64 : 0.58);
 
-    const pw = 668;
-    const ph = 528;
+    const pw = isGameComplete ? 720 : 668;
+    const ph = isGameComplete ? 548 : 528;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, "rgba(242, 193, 78, 0.72)", 24);
+    if (isGameComplete) {
+      // Celebratory golden halo behind the full Game Complete panel
+      const gHalo = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 460);
+      gHalo.addColorStop(0, "rgba(255, 224, 125, 0.28)");
+      gHalo.addColorStop(0.55, "rgba(242, 193, 78, 0.12)");
+      gHalo.addColorStop(1, "rgba(5, 8, 17, 0)");
+      ctx.fillStyle = gHalo;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 460, 0, TAU);
+      ctx.fill();
+    }
+
+    drawGlassPanel(px, py, pw, ph, isGameComplete ? C.goldBright : "rgba(242, 193, 78, 0.72)", 24);
 
     const cx = W / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
 
-    ctx.fillStyle = C.goldBright;
+    ctx.fillStyle = isGameComplete ? C.goldBright : C.goldBright;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
-    ctx.fillText(`${run.level.code}  •  TOTALITY ACHIEVED`, cx, py + 34);
+    ctx.fillText(
+      isGameComplete
+        ? "★  G1209 ECLIPSE TACHOMETER  •  ALL 5 LEVELS CLEARED  ★"
+        : `${run.level.code}  •  TOTALITY ACHIEVED`,
+      cx,
+      py + 34
+    );
 
-    ctx.fillStyle = C.white;
-    ctx.font = `700 48px ${CFG.FONTS.display}`;
-    ctx.fillText("MISSION WIN", cx, py + 58);
+    ctx.fillStyle = isGameComplete ? C.goldBright : C.white;
+    ctx.font = `700 ${isGameComplete ? 52 : 48}px ${CFG.FONTS.display}`;
+    ctx.fillText(isGameComplete ? "GAME COMPLETE" : "MISSION WIN", cx, py + 58);
 
     drawStars(cx - 42, py + 132, run.starsEarned, 3, 15, 42);
 
-    if (run.unlockedNextLevel > 0) {
+    if (isGameComplete) {
+      ctx.fillStyle = C.emerald;
+      ctx.font = `700 14px ${CFG.FONTS.mono}`;
+      ctx.fillText("OBSERVATORY SYNCHRONIZED — MASTER OF TOTALITY!", cx, py + 162);
+    } else if (run.unlockedNextLevel > 0) {
       ctx.fillStyle = C.emerald;
       ctx.font = `700 13px ${CFG.FONTS.mono}`;
       ctx.fillText(`LEVEL ${run.unlockedNextLevel} UNLOCKED!`, cx, py + 162);
@@ -4107,14 +4474,23 @@
     const totalClicks = run.perfects + run.goods + run.misses;
     const acc = totalClicks > 0 ? Math.round(((run.perfects + run.goods) / totalClicks) * 100) : 100;
 
-    const stats = [
-      ["FINAL SCORE", run.score.toLocaleString(), C.goldBright],
-      ["ACCURACY", `${acc}%`, C.white],
-      ["MAX COMBO", `${run.maxCombo}x`, C.gold],
-      ["PERFECT / GOOD / MISS", `${run.perfects} / ${run.goods} / ${run.misses}`, C.white],
-      ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
-      ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
-    ];
+    const stats = isGameComplete
+      ? [
+          ["LEVEL 5 SCORE", run.score.toLocaleString(), C.goldBright],
+          ["CAMPAIGN TOTAL", progress.bestTotal.toLocaleString(), C.white],
+          ["MAX SAFE STREAK", `${run.maxSafeStreak}x`, C.emerald],
+          ["LEVELS CLEARED", `${CFG.LEVELS.length} / ${CFG.LEVELS.length}`, C.gold],
+          ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
+          ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
+        ]
+      : [
+          ["FINAL SCORE", run.score.toLocaleString(), C.goldBright],
+          ["ACCURACY", `${acc}%`, C.white],
+          ["MAX COMBO", `${run.maxCombo}x`, C.gold],
+          ["PERFECT / GOOD / MISS", `${run.perfects} / ${run.goods} / ${run.misses}`, C.white],
+          ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
+          ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
+        ];
 
     const bx = px + 56;
     const by = py + 194;
@@ -4512,8 +4888,15 @@
         }
       }
       if (isPairOnlyMode()) {
-        // Forgiving pair-only mode: clicking anywhere gently cools both dials
-        coolFlywheel(flywheel, 8);
+        // Forgiving multi-dial mode (on Level 5 clicking the central core gently cools all 4)
+        if (isFinaleMode()) {
+          for (const d of getActiveFlywheels()) d.cool(9);
+          energyLink.calmPulse = 1.0;
+          Sound.coolVent();
+          spawnFloater(W / 2, 316, "-9 RPM ALL", "CORE VENT", C.emerald);
+        } else {
+          coolFlywheel(flywheel, 8);
+        }
         return;
       }
       handlePlayClick();
@@ -4549,8 +4932,8 @@
       if (state === STATES.PLAY) {
         e.preventDefault();
         const idx = Number(key) - 1;
-        if (isQuadMode()) {
-          // Level 4: Keys 1, 2, 3, 4 control upper & lower row dials directly
+        if (isQuadMode() || isFinaleMode()) {
+          // Level 4 & Level 5: Keys 1, 2, 3, 4 control the 4 coupled dials directly
           if (idx >= 0 && idx < 4) {
             coolFlywheel(getActiveFlywheels()[idx], CFG.FLYWHEEL.COOL_PER_CLICK);
             run.keyFlash[idx] = 1.0;
@@ -4648,6 +5031,11 @@
       shadowSpeed: run.shadowSpeed,
       shadowX: run.shadowX,
       shadowBonuses: run.shadowBonuses,
+      safeStreak: run.safeStreak,
+      maxSafeStreak: run.maxSafeStreak,
+      goldenSparklesActive: run.goldenSparklesActive,
+      goldenSparkleCount: goldenSparkles.length,
+      tideBurstActive: run.tideBurstActive > 0,
       tideState: run.tideState,
       tideDir: run.tideDir,
       tideSpeed: run.tideSpeed,
