@@ -751,6 +751,16 @@
     panelBounds: { x: 790, y: 364, w: 288, h: 214 }
   });
 
+  const fourthFlywheel = new Flywheel({
+    id: "D",
+    label: "FLYWHEEL D",
+    x: 864,
+    y: 496,
+    radius: 78,
+    startRpm: 34,
+    panelBounds: { x: 706, y: 386, w: 316, h: 208 }
+  });
+
   const energyLink = {
     stress: 0,       // 0 (calm emerald/gold) -> 1 (bright amber/red)
     flowDir: 0,      // +1 A->B, -1 B->A, 0 balanced
@@ -774,16 +784,43 @@
     return state === STATES.PLAY && Boolean(run.level && run.level.triangleMode);
   }
 
+  function isQuadMode() {
+    return state === STATES.PLAY && Boolean(run.level && run.level.quadMode);
+  }
+
   function isPairOnlyMode() {
-    return isCenteredPairMode() || isSplitLaneMode() || isTriangleMode();
+    return isCenteredPairMode() || isSplitLaneMode() || isTriangleMode() || isQuadMode();
   }
 
   function getActiveFlywheels() {
-    return isTriangleMode() ? [flywheel, partnerFlywheel, thirdFlywheel] : [flywheel, partnerFlywheel];
+    if (isQuadMode()) return [flywheel, partnerFlywheel, thirdFlywheel, fourthFlywheel];
+    if (isTriangleMode()) return [flywheel, partnerFlywheel, thirdFlywheel];
+    return [flywheel, partnerFlywheel];
   }
 
   function applyFlywheelLayout(level) {
-    if (level && level.triangleMode) {
+    if (level && level.quadMode) {
+      // Level 4: 4 coupled dials arranged cleanly on Upper & Lower rows (2x2 grid)
+      flywheel.x = 416;
+      flywheel.y = 276;
+      flywheel.radius = 78;
+      flywheel.panelBounds = { x: 258, y: 164, w: 316, h: 208 };
+
+      partnerFlywheel.x = 864;
+      partnerFlywheel.y = 276;
+      partnerFlywheel.radius = 78;
+      partnerFlywheel.panelBounds = { x: 706, y: 164, w: 316, h: 208 };
+
+      thirdFlywheel.x = 416;
+      thirdFlywheel.y = 496;
+      thirdFlywheel.radius = 78;
+      thirdFlywheel.panelBounds = { x: 258, y: 384, w: 316, h: 208 };
+
+      fourthFlywheel.x = 864;
+      fourthFlywheel.y = 496;
+      fourthFlywheel.radius = 78;
+      fourthFlywheel.panelBounds = { x: 706, y: 384, w: 316, h: 208 };
+    } else if (level && level.triangleMode) {
       // Level 3: 3 coupled dials arranged in a clean triangle (zero overlap)
       flywheel.x = 640;
       flywheel.y = 276;
@@ -898,7 +935,7 @@
     const dials = getActiveFlywheels();
     const targetIdx = Math.max(0, dials.indexOf(target));
     const others = dials.filter((d) => d !== target);
-    const sharedRelief = amount * (isTriangleMode() ? 0.25 : CFG.FLYWHEEL.PARTNER_COOL_SHARE);
+    const sharedRelief = amount * (isQuadMode() ? 0.2 : isTriangleMode() ? 0.25 : CFG.FLYWHEEL.PARTNER_COOL_SHARE);
 
     target.cool(amount);
     for (const p of others) {
@@ -928,7 +965,7 @@
 
     Sound.coolVent();
     spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
-    if (!isTriangleMode() && others[0]) {
+    if (!isTriangleMode() && !isQuadMode() && others[0]) {
       spawnFloater(others[0].x, others[0].y - others[0].radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
     }
   }
@@ -1006,11 +1043,12 @@
 
       // Sweeping translucent eclipse shadow across the canvas (speed from src/config.js)
       shadowEnabled: level.shadowsEnabled !== false && (level.shadowSpeed || 0) > 0,
-      shadowSweepMode: level.shadowSweepMode || "horizontal", // "horizontal" | "single"
+      shadowSweepMode: level.shadowSweepMode || "horizontal", // "horizontal" | "single" | "dual"
       shadowDialIndex: 0,
       shadowDwellTimer: level.shadowDwellTime || 3.4,
       shadowDwellTime: level.shadowDwellTime || 3.4,
       shadowX: -160,
+      shadowX2: W + 160, // secondary wave for dual shadow mode
       shadowDir: 1,
       shadowSpeed: level.shadowSpeed || 0,
       shadowWidth: level.shadowWidth || 230,
@@ -1089,9 +1127,13 @@
     const startC = targetLvl.thirdStartRpm !== undefined
       ? targetLvl.thirdStartRpm
       : 34;
+    const startD = targetLvl.fourthStartRpm !== undefined
+      ? targetLvl.fourthStartRpm
+      : 34;
     flywheel.reset(baseSpin, startA);
     partnerFlywheel.reset(baseSpin * 0.94, startB);
     thirdFlywheel.reset(baseSpin * 0.92, startC);
+    fourthFlywheel.reset(baseSpin * 0.90, startD);
     energyLink.stress = 0;
     energyLink.flowDir = 0;
     energyLink.heatTransfer = 0;
@@ -1462,6 +1504,14 @@
         }
         const activeD = getActiveFlywheels()[run.shadowDialIndex] || flywheel;
         run.shadowX = activeD.x;
+      } else if (run.shadowSweepMode === "dual" && run.shadowSpeed > 0) {
+        // Level 4: dual shadow waves sweeping steadily in opposite directions
+        const span = W + run.shadowWidth * 1.4;
+        const offset = run.shadowWidth * 0.7;
+        run.shadowX += run.shadowSpeed * dt;
+        if (run.shadowX > W + offset) run.shadowX -= span;
+        run.shadowX2 -= run.shadowSpeed * dt;
+        if (run.shadowX2 < -offset) run.shadowX2 += span;
       } else if (run.shadowSpeed > 0) {
         run.shadowX += run.shadowDir * run.shadowSpeed * dt;
         const minX = -run.shadowWidth * 0.65;
@@ -1489,12 +1539,12 @@
     let heatFlow = 0;
     let flowDir = 0;
 
-    if (isTriangleMode()) {
+    if (isTriangleMode() || isQuadMode()) {
       for (let i = 0; i < activeDials.length; i++) {
         const src = activeDials[i];
         if (src.rpm > hotThreshold) {
           const excess = src.rpm - hotThreshold;
-          const push = excess * transferRate * 0.6 * dt;
+          const push = excess * transferRate * (isQuadMode() ? 0.45 : 0.6) * dt;
           for (let j = 0; j < activeDials.length; j++) {
             if (i === j) continue;
             const dst = activeDials[j];
@@ -1626,10 +1676,14 @@
   function getShadowCoverage(x) {
     if (!run.shadowEnabled || state !== STATES.PLAY) return 0;
     const half = run.shadowWidth * 0.5;
-    const dist = Math.abs(x - run.shadowX);
-    if (dist >= half) return 0;
-    // Smooth cosine feather from 1.0 at shadow center to 0.0 at edge
-    return 0.5 * (1 + Math.cos((dist / half) * Math.PI));
+    const d1 = Math.abs(x - run.shadowX);
+    let cov = d1 < half ? 0.5 * (1 + Math.cos((d1 / half) * Math.PI)) : 0;
+    if (run.shadowSweepMode === "dual") {
+      const d2 = Math.abs(x - run.shadowX2);
+      const cov2 = d2 < half ? 0.5 * (1 + Math.cos((d2 / half) * Math.PI)) : 0;
+      if (cov2 > cov) cov = cov2;
+    }
+    return cov;
   }
 
   function drawSweepingEclipseShadow() {
@@ -1674,46 +1728,50 @@
       ctx.restore();
       return;
     }
+    const wavePositions = run.shadowSweepMode === "dual" ? [run.shadowX, run.shadowX2] : [run.shadowX];
     const half = run.shadowWidth * 0.5;
-    const x0 = run.shadowX - half;
-    const x1 = run.shadowX + half;
 
     ctx.save();
-    // Soft feathered dark-indigo translucent shadow band
-    const grad = ctx.createLinearGradient(x0, 0, x1, 0);
-    grad.addColorStop(0, "rgba(4, 7, 18, 0)");
-    grad.addColorStop(0.22, "rgba(4, 7, 18, 0.34)");
-    grad.addColorStop(0.5, "rgba(2, 4, 12, 0.52)");
-    grad.addColorStop(0.78, "rgba(4, 7, 18, 0.34)");
-    grad.addColorStop(1, "rgba(4, 7, 18, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(x0, 0, run.shadowWidth, H);
+    for (const wx of wavePositions) {
+      const x0 = wx - half;
+      const x1 = wx + half;
 
-    // Delicate glowing golden edge filaments so players can easily time the 2x shadow window
-    ctx.strokeStyle = "rgba(242, 193, 78, 0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x0 + half * 0.22, 80);
-    ctx.lineTo(x0 + half * 0.22, H);
-    ctx.moveTo(x1 - half * 0.22, 80);
-    ctx.lineTo(x1 - half * 0.22, H);
-    ctx.stroke();
+      // Soft feathered dark-indigo translucent shadow band
+      const grad = ctx.createLinearGradient(x0, 0, x1, 0);
+      grad.addColorStop(0, "rgba(4, 7, 18, 0)");
+      grad.addColorStop(0.22, "rgba(4, 7, 18, 0.34)");
+      grad.addColorStop(0.5, "rgba(2, 4, 12, 0.52)");
+      grad.addColorStop(0.78, "rgba(4, 7, 18, 0.34)");
+      grad.addColorStop(1, "rgba(4, 7, 18, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x0, 0, run.shadowWidth, H);
 
-    // Subtle "2x SHADOW" badge gliding near the bottom edge of the shadow band
-    if (run.shadowX > 120 && run.shadowX < W - 120) {
-      const bx = run.shadowX;
-      const by = H - 24;
-      roundRectPath(ctx, bx - 52, by - 11, 104, 22, 11);
-      ctx.fillStyle = "rgba(10, 15, 29, 0.85)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(242, 193, 78, 0.55)";
-      ctx.lineWidth = 1.2;
+      // Delicate glowing golden edge filaments so players can easily time the 2x shadow window
+      ctx.strokeStyle = "rgba(242, 193, 78, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x0 + half * 0.22, 80);
+      ctx.lineTo(x0 + half * 0.22, H);
+      ctx.moveTo(x1 - half * 0.22, 80);
+      ctx.lineTo(x1 - half * 0.22, H);
       ctx.stroke();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = C.goldBright;
-      ctx.font = `700 10px ${CFG.FONTS.mono}`;
-      ctx.fillText("2x SHADOW", bx, by + 0.5);
+
+      // Subtle "2x SHADOW" badge gliding near the bottom edge of each shadow wave
+      if (wx > 120 && wx < W - 120) {
+        const bx = wx;
+        const by = H - 24;
+        roundRectPath(ctx, bx - 52, by - 11, 104, 22, 11);
+        ctx.fillStyle = "rgba(10, 15, 29, 0.85)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(242, 193, 78, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = C.goldBright;
+        ctx.font = `700 10px ${CFG.FONTS.mono}`;
+        ctx.fillText("2x SHADOW", bx, by + 0.5);
+      }
     }
     ctx.restore();
   }
@@ -2895,7 +2953,195 @@
     });
   }
 
+  function drawQuadLinks() {
+    const s = energyLink.stress;
+    const calm = energyLink.calmPulse;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * (4 + s * 10));
+
+    let r, g, b;
+    if (calm > 0.25 && s < 0.72) {
+      r = Math.round(lerp(242, 58, calm));
+      g = Math.round(lerp(193, 214, calm));
+      b = Math.round(lerp(78, 163, calm));
+    } else if (s < 0.5) {
+      const t = s * 2;
+      r = Math.round(lerp(58, 245, t));
+      g = Math.round(lerp(214, 158, t));
+      b = Math.round(lerp(163, 11, t));
+    } else {
+      const t = (s - 0.5) * 2;
+      r = Math.round(lerp(245, 255, t));
+      g = Math.round(lerp(158, 62, t));
+      b = Math.round(lerp(11, 86, t));
+    }
+
+    const coreColor = `rgb(${r}, ${g}, ${b})`;
+    const glowColor = `rgba(${r}, ${g}, ${b}, ${0.18 + s * 0.24 + pulse * 0.08})`;
+    const midGlow = `rgba(${r}, ${g}, ${b}, ${0.34 + s * 0.34 + pulse * 0.1})`;
+
+    const pts = [
+      [flywheel.x, flywheel.y],
+      [partnerFlywheel.x, partnerFlywheel.y],
+      [thirdFlywheel.x, thirdFlywheel.y],
+      [fourthFlywheel.x, fourthFlywheel.y]
+    ];
+    // Upper row, lower row, left column, right column, and subtle cross-bracing diagonals
+    const edges = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]];
+
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let e = 0; e < edges.length; e++) {
+      const [i, j] = edges[e];
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[j];
+      const isDiag = e >= 4;
+
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = (isDiag ? 8 : 13) + s * 6;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = midGlow;
+      ctx.lineWidth = (isDiag ? 3.5 : 5.5) + s * 3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = (isDiag ? 1.5 : 2.3) + s * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      if (!isDiag) {
+        for (let k = 0; k < 2; k++) {
+          const t = (elapsedTime * (0.6 + s * 0.9) + k * 0.5 + e * 0.25) % 1;
+          ctx.fillStyle = calm > 0.25 ? "#b8ffea" : "#fff8e8";
+          ctx.beginPath();
+          ctx.arc(lerp(x1, x2, t), lerp(y1, y2, t), 3 + s * 1.2, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawQuadPlayHUD() {
+    drawQuadLinks();
+
+    // Subtle row labels on the left margin
+    ctx.save();
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.textMuted;
+    ctx.font = `700 11px ${CFG.FONTS.mono}`;
+    ctx.fillText("UPPER ROW", 242, 268);
+    ctx.fillText("LOWER ROW", 242, 488);
+    ctx.restore();
+
+    const cards = [
+      { fw: flywheel, idx: 0, title: "DIAL 1  •  KEY 1" },
+      { fw: partnerFlywheel, idx: 1, title: "DIAL 2  •  KEY 2" },
+      { fw: thirdFlywheel, idx: 2, title: "DIAL 3  •  KEY 3" },
+      { fw: fourthFlywheel, idx: 3, title: "DIAL 4  •  KEY 4" }
+    ];
+
+    for (const c of cards) {
+      const p = c.fw.panelBounds;
+      const shadowed = getDialShadowCoverage(c.idx) > 0.25;
+      drawGlassPanel(
+        p.x,
+        p.y,
+        p.w,
+        p.h,
+        c.fw.getZone() === "REDLINE"
+          ? "rgba(240, 92, 111, 0.72)"
+          : shadowed
+          ? C.goldBright
+          : C.panelBorder,
+        20
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = c.fw.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
+      ctx.fillText(c.title, p.x + 18, p.y + 14);
+      ctx.textAlign = "right";
+      ctx.fillStyle = C.crimson;
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      ctx.fillText("RL 85", p.x + p.w - 18, p.y + 15);
+      ctx.textAlign = "left";
+      c.fw.draw(ctx, elapsedTime, getDialShadowCoverage(c.idx));
+    }
+
+    // Hint pill below the lower row
+    const hw = 500;
+    const hh = 46;
+    const hx = (W - hw) / 2;
+    const hy = 606;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 3.8);
+    roundRectPath(ctx, hx, hy, hw, hh, 23);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = `rgba(242, 193, 78, ${0.52 + pulse * 0.36})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 18px ${CFG.FONTS.display}`;
+    ctx.fillText(run.level.hint || "Click or press 1, 2, 3 & 4 to cool!", W / 2, hy + hh / 2 + 1);
+
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      `ALL 4 SAFE (+10 PTS)  •  HIT ${run.level.targetScore} TO UNLOCK LEVEL 5`,
+      W / 2,
+      674
+    );
+
+    drawButton({
+      id: "hud_levels",
+      x: W - 266,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "LEVELS",
+      variant: "secondary",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.LEVELS);
+      }
+    });
+    drawButton({
+      id: "hud_menu",
+      x: W - 144,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "MENU",
+      variant: "ghost",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.MENU);
+      }
+    });
+  }
+
   function drawPlayHUD() {
+    if (isQuadMode()) {
+      drawQuadPlayHUD();
+      return;
+    }
     if (isTriangleMode()) {
       drawTrianglePlayHUD();
       return;
@@ -4303,7 +4549,13 @@
       if (state === STATES.PLAY) {
         e.preventDefault();
         const idx = Number(key) - 1;
-        if (isTriangleMode()) {
+        if (isQuadMode()) {
+          // Level 4: Keys 1, 2, 3, 4 control upper & lower row dials directly
+          if (idx >= 0 && idx < 4) {
+            coolFlywheel(getActiveFlywheels()[idx], CFG.FLYWHEEL.COOL_PER_CLICK);
+            run.keyFlash[idx] = 1.0;
+          }
+        } else if (isTriangleMode()) {
           // Level 3: simple controls — Keys 1, 2, 3 align/cool Dials 1, 2, 3 in the triangle
           if (idx >= 0 && idx < 3) {
             coolFlywheel(getActiveFlywheels()[idx], CFG.FLYWHEEL.COOL_PER_CLICK);
@@ -4371,12 +4623,14 @@
     getFlywheel: () => flywheel,
     getPartnerFlywheel: () => partnerFlywheel,
     getThirdFlywheel: () => thirdFlywheel,
+    getFourthFlywheel: () => fourthFlywheel,
     getEnergyLink: () => ({ ...energyLink, sparkCount: linkSparks.length }),
     getShadowState: () => ({
       enabled: run.shadowEnabled,
       mode: run.shadowSweepMode,
       dialIndex: run.shadowDialIndex,
       x: run.shadowX,
+      x2: run.shadowX2,
       speed: run.shadowSpeed,
       width: run.shadowWidth,
       centerCoverage: getShadowCoverage(D.CENTER_X)

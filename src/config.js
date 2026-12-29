@@ -234,16 +234,25 @@
       {
         id: 4,
         code: "LVL 4",
-        name: "SOLAR SHEAR",
-        tag: "SURGE RPM",
-        targetScore: 4200,
+        name: "QUAD MATRIX",
+        tag: "4 COUPLED DIALS",
+        targetScore: 700,
         speedRating: 4,
-        description: "Variable RPM surges and reversing needle sweeps.",
+        description: "4 coupled dials in 2 rows. Quick tide flips & dual shadow waves.",
+        hint: "Click or press 1, 2, 3 & 4 to cool!",
+        quadMode: true,
+        shadowsEnabled: true,
+        shadowSweepMode: "dual",   // dual shadow waves at steady intervals
         targetLocks: 12,
-        integrity: 3,
-        timeLimit: 58,
-        baseSpeed: 2.2,
-        speedRamp: 0.14,
+        integrity: 5,
+        timeLimit: 85,
+        baseSpeed: 2.1,
+        speedRamp: 0.13,
+        flywheelSpinRate: 3.3,
+        flywheelStartRpm: 40,
+        partnerStartRpm: 36,
+        thirdStartRpm: 38,
+        fourthStartRpm: 34,
         reverseOnHit: true,
         surgeAmp: 0.32,
         surgeFreq: 2.0,
@@ -255,10 +264,10 @@
         redlineCount: 1,
         redlineArc: 0.30,
         redlineSpeed: 0.62,
-        tideSpeed: 0.44,
-        tideFlipInterval: 6.4,
-        shadowSpeed: 180,
-        shadowWidth: 245
+        tideSpeed: 0.44,           // stronger tide than Level 3 (0.36)
+        tideFlipInterval: 3.8,     // quick EBB/FLOOD flips (faster than Level 3's 4.8s)
+        shadowSpeed: 155,          // steady dual shadow wave speed
+        shadowWidth: 210
       },
       {
         id: 5,
