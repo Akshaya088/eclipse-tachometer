@@ -487,9 +487,12 @@
     }
 
     containsPoint(px, py) {
+      // Generous forgiving hitbox covering the entire Flywheel dial & panel
       const dx = px - this.x;
       const dy = py - this.y;
-      return dx * dx + dy * dy <= (this.radius + 14) * (this.radius + 14);
+      const insideCircle = dx * dx + dy * dy <= (this.radius + 42) * (this.radius + 42);
+      const insidePanel = px >= 28 && px <= 326 && py >= 200 && py <= 504;
+      return insideCircle || insidePanel;
     }
 
     update(dt) {
@@ -682,7 +685,7 @@
 
       targetCtx.fillStyle = C.textMuted;
       targetCtx.font = `700 10px ${CFG.FONTS.mono}`;
-      targetCtx.fillText(`RL ${this.redlineRpm} • CLICK/1-4`, cx, cy + 62);
+      targetCtx.fillText(zone === "SAFE" ? "SAFE +10 PTS" : `RL ${this.redlineRpm} • CLICK/1-4`, cx, cy + 62);
 
       targetCtx.restore();
     }
@@ -763,11 +766,15 @@
       tidePull: 0, // < 0 Ebb (left), > 0 Flood (right)
       tideStrength: 0.14 + (level.id - 1) * 0.09,
 
-      // Penumbra shadow sweep bonus arc
+      // Penumbra shadow sweep bonus arc (generous width for easy bonus timing)
       penumbraAngle: normalizeAngle(Math.PI * 0.35),
-      penumbraArc: 0.72,
-      penumbraSpeed: -0.68 - (level.id - 1) * 0.1,
+      penumbraArc: 1.05,
+      penumbraSpeed: -0.62 - (level.id - 1) * 0.08,
       penumbraBonuses: 0,
+
+      // Safe-zone +10 score accumulator
+      safeZoneTimer: 0,
+      safeZoneTicks: 0,
 
       // Visual flash for keys 1-4 cool/align nodes
       keyFlash: [0, 0, 0, 0],
@@ -918,13 +925,14 @@
     }
 
     const delta = Math.abs(angleDiff(run.needleAngle, run.gateAngle));
-    const halfGate = run.gateArc * 0.5;
-    const halfPerfect = halfGate * run.level.perfectRatio;
+    const pad = CFG.SCORING.GATE_HITBOX_PADDING || 0;
+    const halfGate = run.gateArc * 0.5 + pad;
+    const halfPerfect = run.gateArc * 0.5 * run.level.perfectRatio + pad * 0.5;
     const hitX = D.CENTER_X + Math.cos(run.needleAngle) * D.RING_RADIUS;
     const hitY = D.CENTER_Y + Math.sin(run.needleAngle) * D.RING_RADIUS;
 
-    // Check if timed inside the sweeping penumbra shadow arc for bonus points
-    const inPenumbra = Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5;
+    // Check if timed inside the sweeping penumbra shadow arc for bonus points (with generous padding)
+    const inPenumbra = Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5 + pad * 0.6;
     const penumbraBonus = inPenumbra ? CFG.SCORING.PENUMBRA_BONUS : 0;
 
     let inRedline = false;
@@ -1160,6 +1168,25 @@
     // Update flywheel (0–100 RPM, redline at 85)
     flywheel.hovered = state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y);
     flywheel.update(dt);
+
+    // Award +10 score periodically while the Flywheel dial stays in the SAFE zone
+    if (flywheel.getZone() === "SAFE") {
+      run.safeZoneTimer += dt;
+      if (run.safeZoneTimer >= CFG.SCORING.SAFE_ZONE_INTERVAL) {
+        run.safeZoneTimer -= CFG.SCORING.SAFE_ZONE_INTERVAL;
+        run.safeZoneTicks += 1;
+        run.score += CFG.SCORING.SAFE_ZONE_SCORE;
+        spawnFloater(
+          flywheel.x,
+          flywheel.y - flywheel.radius - 10,
+          `+${CFG.SCORING.SAFE_ZONE_SCORE}`,
+          "SAFE ZONE",
+          C.emerald
+        );
+      }
+    } else {
+      run.safeZoneTimer = 0;
+    }
 
     // Decay 1-4 key press flashes
     for (let i = 0; i < 4; i++) {
