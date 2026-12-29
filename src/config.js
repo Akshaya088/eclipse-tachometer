@@ -162,15 +162,21 @@
         id: 2,
         code: "LVL 2",
         name: "PENUMBRA DRIFT",
-        tag: "REVERSE LOCK",
-        targetScore: 2000,
+        tag: "SPLIT LANES",
+        targetScore: 250,
         speedRating: 2,
-        description: "Needle reverses direction after every successful lock.",
+        description: "Split left & right lanes. Faster tide flips & shadow sweep.",
+        hint: "Click or press 1 & 3 to cool!",
+        splitLaneMode: true,
+        shadowsEnabled: true,
         targetLocks: 8,
-        integrity: 4,
-        timeLimit: 50,
-        baseSpeed: 1.85,
-        speedRamp: 0.14,
+        integrity: 5,
+        timeLimit: 60,
+        baseSpeed: 1.5,
+        speedRamp: 0.1,
+        flywheelSpinRate: 2.8,
+        flywheelStartRpm: 38,
+        partnerStartRpm: 34,
         reverseOnHit: true,
         surgeAmp: 0,
         surgeFreq: 0,
@@ -182,10 +188,10 @@
         redlineCount: 0,
         redlineArc: 0,
         redlineSpeed: 0,
-        tideSpeed: 0.26,
-        tideFlipInterval: 8.0,
-        shadowSpeed: 95,
-        shadowWidth: 220
+        tideSpeed: 0.24,           // faster tide pulls
+        tideFlipInterval: 5.5,     // faster flips than Level 1 (14.0s)
+        shadowSpeed: 68,           // slow horizontal penumbra shadow sweep
+        shadowWidth: 260
       },
       {
         id: 3,

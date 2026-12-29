@@ -756,6 +756,14 @@
     return state === STATES.PLAY && Boolean(run.level && run.level.centeredPairMode);
   }
 
+  function isSplitLaneMode() {
+    return state === STATES.PLAY && Boolean(run.level && run.level.splitLaneMode);
+  }
+
+  function isPairOnlyMode() {
+    return isCenteredPairMode() || isSplitLaneMode();
+  }
+
   function applyFlywheelLayout(level) {
     if (level && level.centeredPairMode) {
       // Level 1: 2 big coupled dials framed cleanly right in the center
@@ -768,8 +776,19 @@
       partnerFlywheel.y = 398;
       partnerFlywheel.radius = 124;
       partnerFlywheel.panelBounds = { x: W - 576, y: 214, w: 320, h: 356 };
+    } else if (level && level.splitLaneMode) {
+      // Level 2: Dials on split Left and Right lanes
+      flywheel.x = 248;
+      flywheel.y = 392;
+      flywheel.radius = 118;
+      flywheel.panelBounds = { x: 68, y: 196, w: 360, h: 382 };
+
+      partnerFlywheel.x = W - 248;
+      partnerFlywheel.y = 392;
+      partnerFlywheel.radius = 118;
+      partnerFlywheel.panelBounds = { x: W - 428, y: 196, w: 360, h: 382 };
     } else {
-      // Levels 2–5: symmetrical side flywheels flanking the central eclipse dial
+      // Levels 3–5: symmetrical side flywheels flanking the central eclipse dial
       flywheel.x = CFG.FLYWHEEL.CENTER_X;
       flywheel.y = CFG.FLYWHEEL.CENTER_Y;
       flywheel.radius = CFG.FLYWHEEL.RADIUS;
@@ -796,6 +815,18 @@
         conduits: [
           { sy: ay - 22, c1x: 590, c1y: ay - 46, c2x: 690, c2y: by - 46, ey: by - 22 },
           { sy: ay + 22, c1x: 590, c1y: ay + 46, c2x: 690, c2y: by + 46, ey: by + 22 }
+        ]
+      };
+    }
+    if (run.level && run.level.splitLaneMode) {
+      return {
+        ax,
+        ay,
+        bx,
+        by,
+        conduits: [
+          { sy: ay - 30, c1x: 510, c1y: ay - 92, c2x: 770, c2y: by - 92, ey: by - 30 },
+          { sy: ay + 30, c1x: 510, c1y: ay + 92, c2x: 770, c2y: by + 92, ey: by + 30 }
         ]
       };
     }
@@ -841,6 +872,10 @@
         "2x SHADOW!",
         C.goldBright
       );
+      if (isPairOnlyMode() && run.score >= run.level.targetScore) {
+        triggerWin();
+        return;
+      }
     }
 
     Sound.coolVent();
@@ -1455,13 +1490,13 @@
         run.score += CFG.SCORING.SAFE_ZONE_SCORE;
         spawnFloater(
           D.CENTER_X,
-          run.level.centeredPairMode ? 248 : D.CENTER_Y - D.OUTER_RADIUS + 8,
+          isPairOnlyMode() ? 248 : D.CENTER_Y - D.OUTER_RADIUS + 8,
           `+${CFG.SCORING.SAFE_ZONE_SCORE}`,
           "SAFE ZONE",
           C.emerald
         );
-        // On Level 1 (centered pair mode), reaching target score (100) wins immediately & unlocks Level 2
-        if (run.level.centeredPairMode && run.score >= run.level.targetScore) {
+        // On pair-only levels (Level 1 -> unlocks 2, Level 2 -> unlocks 3), hitting target score wins immediately
+        if (isPairOnlyMode() && run.score >= run.level.targetScore) {
           triggerWin();
           return;
         }
@@ -2406,20 +2441,52 @@
   }
 
   function drawCenteredPairPlayHUD() {
-    drawTopHUDBar();
-    drawTideBanner();
+    const isSplit = isSplitLaneMode();
+    const nextLvl = run.level.id + 1;
 
-    // Soft penumbra/shadow-free golden backdrop behind the centered paired dials
-    const bgGlow = ctx.createRadialGradient(W / 2, 398, 40, W / 2, 398, 380);
-    bgGlow.addColorStop(0, "rgba(242, 193, 78, 0.14)");
-    bgGlow.addColorStop(0.6, "rgba(248, 250, 252, 0.04)");
-    bgGlow.addColorStop(1, "rgba(5, 8, 17, 0)");
-    ctx.fillStyle = bgGlow;
-    ctx.beginPath();
-    ctx.arc(W / 2, 398, 380, 0, TAU);
-    ctx.fill();
+    // Optional subtle vertical lane guide rails for Level 2 split lanes
+    if (isSplit) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(242, 193, 78, 0.16)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 12]);
+      ctx.beginPath();
+      ctx.moveTo(466, 174);
+      ctx.lineTo(466, 610);
+      ctx.moveTo(W - 466, 174);
+      ctx.lineTo(W - 466, 610);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    // Left Coupled Dial Panel (centered pair)
+      // Lane header pill labels
+      drawPill(178, 162, "LEFT LANE  •  KEY 1", C.goldBright, "rgba(10, 15, 29, 0.86)", "rgba(242, 193, 78, 0.44)");
+      drawPill(W - 328, 162, "RIGHT LANE  •  KEY 3", C.goldBright, "rgba(10, 15, 29, 0.86)", "rgba(242, 193, 78, 0.44)");
+
+      // Center penumbra shadow status readout between split lanes
+      const centerCov = getShadowCoverage(W / 2);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = centerCov > 0.25 ? C.goldBright : C.textMuted;
+      ctx.font = `700 12px ${CFG.FONTS.mono}`;
+      ctx.fillText(
+        centerCov > 0.25 ? "PENUMBRA SHADOW • 2x BONUS" : "SHADOW SWEEP ACTIVE",
+        W / 2,
+        248
+      );
+      ctx.restore();
+    } else {
+      // Soft golden backdrop behind Level 1 centered paired dials
+      const bgGlow = ctx.createRadialGradient(W / 2, 398, 40, W / 2, 398, 380);
+      bgGlow.addColorStop(0, "rgba(242, 193, 78, 0.14)");
+      bgGlow.addColorStop(0.6, "rgba(248, 250, 252, 0.04)");
+      bgGlow.addColorStop(1, "rgba(5, 8, 17, 0)");
+      ctx.fillStyle = bgGlow;
+      ctx.beginPath();
+      ctx.arc(W / 2, 398, 380, 0, TAU);
+      ctx.fill();
+    }
+
+    // Left Coupled Dial Panel
     const pa = flywheel.panelBounds;
     drawGlassPanel(
       pa.x,
@@ -2433,15 +2500,15 @@
     ctx.textBaseline = "top";
     ctx.fillStyle = flywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
     ctx.font = `700 13px ${CFG.FONTS.display}`;
-    ctx.fillText("DIAL A  •  KEY 1", pa.x + 22, pa.y + 18);
+    ctx.fillText(isSplit ? "LEFT DIAL  •  KEY 1" : "DIAL A  •  KEY 1", pa.x + 22, pa.y + 18);
     ctx.textAlign = "right";
     ctx.fillStyle = C.crimson;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
     ctx.fillText("RL 85", pa.x + pa.w - 22, pa.y + 19);
     ctx.textAlign = "left";
-    flywheel.draw(ctx, elapsedTime);
+    flywheel.draw(ctx, elapsedTime, getShadowCoverage(flywheel.x));
 
-    // Right Coupled Dial Panel (centered pair)
+    // Right Coupled Dial Panel
     const pb = partnerFlywheel.panelBounds;
     drawGlassPanel(
       pb.x,
@@ -2455,19 +2522,19 @@
     ctx.textBaseline = "top";
     ctx.fillStyle = partnerFlywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
     ctx.font = `700 13px ${CFG.FONTS.display}`;
-    ctx.fillText("DIAL B  •  KEY 2", pb.x + 22, pb.y + 18);
+    ctx.fillText(isSplit ? "RIGHT DIAL  •  KEY 3" : "DIAL B  •  KEY 2", pb.x + 22, pb.y + 18);
     ctx.textAlign = "right";
     ctx.fillStyle = C.crimson;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
     ctx.fillText("RL 85", pb.x + pb.w - 22, pb.y + 19);
     ctx.textAlign = "left";
-    partnerFlywheel.draw(ctx, elapsedTime);
+    partnerFlywheel.draw(ctx, elapsedTime, getShadowCoverage(partnerFlywheel.x));
 
-    // Draw the glowing energy link cleanly on top of the panel margins between both dials
+    // Draw the glowing energy link cleanly between both dials
     drawEnergyLinks();
 
-    // Short glowing beginner hint pill below the coupled dials
-    const hintText = run.level.hint || "Click or press 1-2 to cool!";
+    // Short glowing hint pill below the coupled dials
+    const hintText = run.level.hint || (isSplit ? "Click or press 1 & 3 to cool!" : "Click or press 1-2 to cool!");
     const hw = 440;
     const hh = 50;
     const hx = (W - hw) / 2;
@@ -2487,16 +2554,16 @@
     ctx.font = `700 20px ${CFG.FONTS.display}`;
     ctx.fillText(hintText, W / 2, hy + hh / 2 + 1);
 
-    // Subtle sub-caption reminding about target score & safe zone
+    // Subtle sub-caption reminding about target score & unlocking next level
     ctx.fillStyle = C.textSoft;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
     ctx.fillText(
-      `KEEP BOTH DIALS SAFE (+10 PTS)  •  HIT ${run.level.targetScore} TO UNLOCK LEVEL 2`,
+      `KEEP BOTH DIALS SAFE (+10 PTS)  •  HIT ${run.level.targetScore} TO UNLOCK LEVEL ${nextLvl}`,
       W / 2,
       674
     );
 
-    // Compact bottom-right navigation buttons for Level 1
+    // Compact bottom-right navigation buttons
     drawButton({
       id: "hud_levels",
       x: W - 266,
@@ -2530,7 +2597,7 @@
   }
 
   function drawPlayHUD() {
-    if (isCenteredPairMode()) {
+    if (isPairOnlyMode()) {
       drawCenteredPairPlayHUD();
       return;
     }
@@ -3795,7 +3862,7 @@
 
     drawObservatoryBackground();
     if (state === STATES.PLAY) {
-      if (!isCenteredPairMode()) {
+      if (!isPairOnlyMode()) {
         drawEnergyLinks();
         drawTachometer(true);
       }
@@ -3803,7 +3870,7 @@
       // Sweep translucent eclipse shadow softly over the dials (under Top HUD Bar & Tide Banner)
       drawSweepingEclipseShadow();
       // Re-draw glowing outer rims on top so fairness & readability stay 100% crisp
-      if (!isCenteredPairMode() && run.shadowEnabled) {
+      if (!isPairOnlyMode() && run.shadowEnabled) {
         const cov = getShadowCoverage(D.CENTER_X);
         if (cov > 0.08) {
           ctx.strokeStyle = `rgba(255, 235, 176, ${0.46 + cov * 0.42})`;
@@ -3813,11 +3880,9 @@
           ctx.stroke();
         }
       }
-      // Draw Top HUD Bar & Tide Banner cleanly above the shadow (no duplicate buttons)
-      if (!isCenteredPairMode()) {
-        drawTopHUDBar();
-        drawTideBanner();
-      }
+      // Draw Top HUD Bar & Tide Banner cleanly above the shadow (exactly once, no duplicate buttons)
+      drawTopHUDBar();
+      drawTideBanner();
     } else {
       drawTachometer(false);
     }
@@ -3899,8 +3964,8 @@
         coolFlywheel(partnerFlywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
         return;
       }
-      if (isCenteredPairMode()) {
-        // Forgiving beginner mode: clicking anywhere gently cools both dials
+      if (isPairOnlyMode()) {
+        // Forgiving pair-only mode: clicking anywhere gently cools both dials
         coolFlywheel(flywheel, 8);
         return;
       }
@@ -3936,14 +4001,23 @@
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       if (state === STATES.PLAY) {
         e.preventDefault();
-        if (isCenteredPairMode()) {
-          // On Level 1, 1 cools Dial A, 2 cools Dial B, 3-4 also help smoothly
-          const idx = Number(key) - 1;
+        const idx = Number(key) - 1;
+        if (isSplitLaneMode()) {
+          // Level 2: simple controls — Key 1 cools Left Lane, Key 3 cools Right Lane (2/4 ignored or gentle)
+          if (idx === 0) {
+            coolFlywheel(flywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
+            run.keyFlash[0] = 1.0;
+          } else if (idx === 2) {
+            coolFlywheel(partnerFlywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
+            run.keyFlash[2] = 1.0;
+          }
+        } else if (isCenteredPairMode()) {
+          // Level 1: 1 cools Dial A, 2 cools Dial B, 3-4 also help smoothly
           const target = idx % 2 === 0 ? flywheel : partnerFlywheel;
           coolFlywheel(target, CFG.FLYWHEEL.COOL_PER_CLICK);
           run.keyFlash[idx] = 1.0;
         } else {
-          handlePlayClick(Number(key) - 1);
+          handlePlayClick(idx);
         }
       }
       return;
