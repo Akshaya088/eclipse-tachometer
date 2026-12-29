@@ -121,6 +121,19 @@
       mono: '"Consolas", "Cascadia Mono", "Courier New", monospace'
     },
 
+    /* =====================================================================
+     * 5-LEVEL START CONFIGURATION TABLE
+     * Edit values here to tune starting RPMs, target scores, tides & shadows.
+     * ===================================================================== */
+    LEVEL_TABLE: [
+      // id | name             | target | time | spin | startRpms          | tideSpd | flipSec | shadowMode   | shadowSpd | shadowW | integrity
+      { id: 1, name: "FIRST CONTACT",  targetScore: 100,  timeLimit: 60, spinRate: 1.8, startRpms: [34, 30],         tideSpeed: 0.08, tideFlipInterval: 14.0, shadowMode: "none",       shadowSpeed: 0,   shadowWidth: 220, integrity: 5 },
+      { id: 2, name: "PENUMBRA DRIFT", targetScore: 250,  timeLimit: 60, spinRate: 2.8, startRpms: [38, 34],         tideSpeed: 0.24, tideFlipInterval: 5.5,  shadowMode: "horizontal", shadowSpeed: 68,  shadowWidth: 260, integrity: 5 },
+      { id: 3, name: "TRIANGLE LOCK",  targetScore: 450,  timeLimit: 75, spinRate: 3.1, startRpms: [40, 36, 34],     tideSpeed: 0.36, tideFlipInterval: 4.8,  shadowMode: "single",     shadowSpeed: 110, shadowWidth: 235, integrity: 5 },
+      { id: 4, name: "QUAD MATRIX",    targetScore: 700,  timeLimit: 85, spinRate: 3.3, startRpms: [40, 36, 38, 34], tideSpeed: 0.44, tideFlipInterval: 3.8,  shadowMode: "dual",       shadowSpeed: 155, shadowWidth: 210, integrity: 5 },
+      { id: 5, name: "G1209 TOTALITY", targetScore: 1000, timeLimit: 95, spinRate: 3.5, startRpms: [42, 38, 40, 36], tideSpeed: 0.50, tideFlipInterval: 3.4,  shadowMode: "dual",       shadowSpeed: 175, shadowWidth: 220, integrity: 5 }
+    ],
+
     /* 5 Hand-tuned Eclipse Observatory Levels (Level 1 unlocked by default) */
     LEVELS: [
       {
