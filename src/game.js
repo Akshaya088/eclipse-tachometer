@@ -21,100 +21,29 @@
   const ctx = canvas.getContext("2d", { alpha: false });
 
   /* ------------------------------------------------------------------
-   * Audio Synthesizer (Procedural Web Audio, Zero External Assets)
+   * Audio Engine (Loaded from src/audio.js — Procedural Web Audio API)
    * ------------------------------------------------------------------ */
-  const Sound = {
-    ctx: null,
+  const Sound = global.G1209_AUDIO || {
     enabled: true,
-
-    ensure() {
-      if (!this.enabled) return null;
-      if (!this.ctx) {
-        const AudioCtx = global.AudioContext || global.webkitAudioContext;
-        if (!AudioCtx) return null;
-        this.ctx = new AudioCtx();
-      }
-      if (this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.ctx;
-    },
-
-    tone({ freq = 440, endFreq = null, duration = 0.12, type = "sine", gain = 0.11, delay = 0 }) {
-      const ac = this.ensure();
-      if (!ac) return;
-      const now = ac.currentTime + delay;
-      const osc = ac.createOscillator();
-      const vol = ac.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (endFreq !== null) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), now + duration);
-      }
-      vol.gain.setValueAtTime(0.0001, now);
-      vol.gain.linearRampToValueAtTime(gain, now + 0.012);
-      vol.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(vol);
-      vol.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
-    },
-
-    uiClick() {
-      this.tone({ freq: 620, endFreq: 840, duration: 0.055, type: "triangle", gain: 0.075 });
-    },
-
-    uiHover() {
-      this.tone({ freq: 440, endFreq: 500, duration: 0.028, type: "sine", gain: 0.03 });
-    },
-
-    lockGood(combo) {
-      const pitch = 390 + Math.min(combo, 12) * 30;
-      this.tone({ freq: pitch, endFreq: pitch * 1.1, duration: 0.13, type: "triangle", gain: 0.13 });
-      this.tone({ freq: pitch * 1.5, duration: 0.11, type: "sine", gain: 0.055, delay: 0.02 });
-    },
-
-    lockPerfect(combo) {
-      const root = 523.25 + Math.min(combo, 12) * 34;
-      this.tone({ freq: root, duration: 0.22, type: "triangle", gain: 0.14 });
-      this.tone({ freq: root * 1.25, duration: 0.24, type: "sine", gain: 0.095, delay: 0.03 });
-      this.tone({ freq: root * 1.5, duration: 0.30, type: "sine", gain: 0.085, delay: 0.055 });
-    },
-
-    miss(redline) {
-      this.tone({ freq: redline ? 190 : 148, endFreq: 58, duration: 0.22, type: "sawtooth", gain: 0.11 });
-      this.tone({ freq: 112, endFreq: 48, duration: 0.25, type: "triangle", gain: 0.07, delay: 0.02 });
-    },
-
-    win() {
-      const notes = [392, 493.88, 587.33, 783.99, 987.77];
-      notes.forEach((n, i) => {
-        this.tone({ freq: n, duration: 0.42, type: i % 2 === 0 ? "triangle" : "sine", gain: 0.11, delay: i * 0.075 });
-      });
-    },
-
-    lose() {
-      const notes = [330, 277.18, 220, 146.83];
-      notes.forEach((n, i) => {
-        this.tone({ freq: n, endFreq: n * 0.88, duration: 0.3, type: "sawtooth", gain: 0.075, delay: i * 0.11 });
-      });
-    },
-
-    locked() {
-      this.tone({ freq: 185, endFreq: 130, duration: 0.11, type: "triangle", gain: 0.09 });
-      this.tone({ freq: 140, endFreq: 100, duration: 0.11, type: "triangle", gain: 0.08, delay: 0.07 });
-    },
-
-    coolVent() {
-      this.tone({ freq: 520, endFreq: 260, duration: 0.12, type: "sine", gain: 0.075 });
-    },
-
-    tideFlip(isFlood) {
-      const f1 = isFlood ? 330 : 392;
-      const f2 = isFlood ? 440 : 293.66;
-      this.tone({ freq: f1, endFreq: f2, duration: 0.22, type: "sine", gain: 0.085 });
-      this.tone({ freq: f2, duration: 0.18, type: "triangle", gain: 0.05, delay: 0.06 });
-    }
+    ensure() { return null; },
+    isMuted() { return !this.enabled; },
+    setMuted(m) { this.enabled = !m; },
+    toggleMute() { this.enabled = !this.enabled; return !this.enabled; },
+    tick() {},
+    scoreChime() {},
+    redlinePulse() {},
+    tideShimmer() {},
+    tideFlip() {},
+    shadowShimmer() {},
+    coolVent() {},
+    uiClick() {},
+    uiHover() {},
+    lockGood() {},
+    lockPerfect() {},
+    miss() {},
+    locked() {},
+    win() {},
+    lose() {}
   };
 
   /* ------------------------------------------------------------------
@@ -976,6 +905,7 @@
       const shadowCoolBonus = CFG.SCORING.SAFE_ZONE_SCORE * 2; // 2x shadow bonus (+20)
       run.score += shadowCoolBonus;
       run.shadowBonuses += 1;
+      Sound.scoreChime(true);
       spawnFloater(
         target.x,
         target.y - target.radius - 10,
@@ -1081,6 +1011,7 @@
       shadowSpeed: level.shadowSpeed || 0,
       shadowWidth: level.shadowWidth || 230,
       shadowBonuses: 0,
+      prevDialInShadow: [false, false, false, false],
 
       // Penumbra shadow sweep bonus arc (generous width for easy bonus timing)
       penumbraAngle: normalizeAngle(Math.PI * 0.35),
@@ -1553,11 +1484,12 @@
         if (run.shadowDwellTimer <= 0) {
           run.shadowDwellTimer = run.shadowDwellTime;
           run.shadowDialIndex = (run.shadowDialIndex + 1) % 3;
+          Sound.shadowShimmer();
         }
         const activeD = getActiveFlywheels()[run.shadowDialIndex] || flywheel;
         run.shadowX = activeD.x;
       } else if (run.shadowSweepMode === "dual" && run.shadowSpeed > 0) {
-        // Level 4: dual shadow waves sweeping steadily in opposite directions
+        // Level 4 & 5: dual shadow waves sweeping steadily in opposite directions
         const span = W + run.shadowWidth * 1.4;
         const offset = run.shadowWidth * 0.7;
         run.shadowX += run.shadowSpeed * dt;
@@ -1574,6 +1506,18 @@
         } else if (run.shadowX < minX) {
           run.shadowX = minX;
           run.shadowDir = 1;
+        }
+      }
+
+      // Play gentle shimmer sound whenever a horizontal/dual shadow passes onto a dial
+      if (run.shadowSweepMode !== "single") {
+        const dialsNow = getActiveFlywheels();
+        for (let i = 0; i < dialsNow.length; i++) {
+          const nowIn = getShadowCoverage(dialsNow[i].x) > 0.35;
+          if (nowIn && !run.prevDialInShadow[i]) {
+            Sound.shadowShimmer();
+          }
+          run.prevDialInShadow[i] = nowIn;
         }
       }
     }
@@ -1625,6 +1569,12 @@
 
     const peakRpm = Math.max(...activeDials.map((d) => d.rpm));
     if (peakRpm > run.peakRpmReached) run.peakRpmReached = peakRpm;
+
+    // Gentle rhythmic pulse warning when any dial nears redline (>= 74 RPM)
+    if (peakRpm >= 74) {
+      const warnIntensity = clamp((peakRpm - 74) / (100 - 74), 0, 1);
+      Sound.redlinePulse(warnIntensity);
+    }
 
     // Detect if any dial stays pinned in severe overheat (>= 98 RPM) for 2.2s -> trigger LOSE naming that dial
     for (let i = 0; i < activeDials.length; i++) {
@@ -1706,6 +1656,7 @@
           : 1.0;
         const pts = Math.round(CFG.SCORING.SAFE_ZONE_SCORE * streakMult);
         run.score += pts;
+        Sound.scoreChime(streakMult > 1);
 
         spawnFloater(
           D.CENTER_X,
