@@ -103,6 +103,10 @@
     locked() {
       this.tone({ freq: 185, endFreq: 130, duration: 0.11, type: "triangle", gain: 0.09 });
       this.tone({ freq: 140, endFreq: 100, duration: 0.11, type: "triangle", gain: 0.08, delay: 0.07 });
+    },
+
+    coolVent() {
+      this.tone({ freq: 520, endFreq: 260, duration: 0.12, type: "sine", gain: 0.075 });
     }
   };
 
@@ -430,6 +434,271 @@
   const observatoryCache = buildObservatoryCache();
 
   /* ------------------------------------------------------------------
+   * Flywheel Class (RPM 0–100, Safe 0–60, Warning 60–85, Redline 85–100)
+   * Rotating spoke ring, color-coded zone arcs, smooth damped needle,
+   * and smooth cooling impulse triggered by dial click or keys 1–4.
+   * ------------------------------------------------------------------ */
+  class Flywheel {
+    constructor(options = {}) {
+      const F = CFG.FLYWHEEL;
+      this.x = options.x !== undefined ? options.x : F.CENTER_X;
+      this.y = options.y !== undefined ? options.y : F.CENTER_Y;
+      this.radius = options.radius !== undefined ? options.radius : F.RADIUS;
+
+      this.minRpm = F.MIN_RPM;
+      this.maxRpm = F.MAX_RPM;
+      this.warningRpm = F.WARNING_RPM;
+      this.redlineRpm = F.REDLINE_RPM;
+
+      this.startAngle = Math.PI * 0.75; // 135° (bottom-left)
+      this.sweepAngle = Math.PI * 1.5;  // 270° clockwise sweep to 45°
+
+      this.rpm = options.startRpm !== undefined ? options.startRpm : F.START_RPM;
+      this.targetRpm = this.rpm;
+      this.displayRpm = this.rpm;
+      this.spinRate = options.spinRate !== undefined ? options.spinRate : F.BASE_SPIN_RATE;
+      this.ringAngle = 0;
+      this.coolPulse = 0;
+      this.hovered = false;
+    }
+
+    reset(spinRate = CFG.FLYWHEEL.BASE_SPIN_RATE, startRpm = CFG.FLYWHEEL.START_RPM) {
+      this.rpm = clamp(startRpm, this.minRpm, this.maxRpm);
+      this.targetRpm = this.rpm;
+      this.displayRpm = this.rpm;
+      this.spinRate = spinRate;
+      this.coolPulse = 0;
+    }
+
+    cool(amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
+      this.targetRpm = clamp(this.targetRpm - amount, this.minRpm, this.maxRpm);
+      this.coolPulse = 1.0;
+    }
+
+    getZone() {
+      if (this.rpm >= this.redlineRpm) return "REDLINE";
+      if (this.rpm >= this.warningRpm) return "WARNING";
+      return "SAFE";
+    }
+
+    rpmToAngle(value) {
+      const ratio = clamp((value - this.minRpm) / (this.maxRpm - this.minRpm), 0, 1);
+      return this.startAngle + ratio * this.sweepAngle;
+    }
+
+    containsPoint(px, py) {
+      const dx = px - this.x;
+      const dy = py - this.y;
+      return dx * dx + dy * dy <= (this.radius + 14) * (this.radius + 14);
+    }
+
+    update(dt) {
+      // Gentle continuous spin-up keeps players actively cooling below redline (85)
+      this.targetRpm = clamp(this.targetRpm + this.spinRate * dt, this.minRpm, this.maxRpm);
+
+      // Smooth exponential approach for buttery RPM lowering & needle damping
+      const damp = 1 - Math.exp(-CFG.FLYWHEEL.COOL_DAMPING * dt);
+      this.rpm = lerp(this.rpm, this.targetRpm, damp);
+      this.displayRpm = lerp(this.displayRpm, this.rpm, Math.min(1, dt * 12));
+
+      // Rotate physical flywheel ring proportional to live RPM
+      const omega = 0.5 + (this.rpm / this.maxRpm) * 7.2;
+      this.ringAngle = normalizeAngle(this.ringAngle + omega * dt);
+
+      if (this.coolPulse > 0) {
+        this.coolPulse = Math.max(0, this.coolPulse - dt * 3.0);
+      }
+    }
+
+    draw(targetCtx, timeSec) {
+      const cx = this.x;
+      const cy = this.y;
+      const r = this.radius;
+      const zone = this.getZone();
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8.5);
+      const isRedline = zone === "REDLINE";
+
+      targetCtx.save();
+
+      // 1. Subtle housing ring & redline/hover glow
+      targetCtx.fillStyle = "rgba(6, 10, 20, 0.88)";
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, r + 6, 0, TAU);
+      targetCtx.fill();
+
+      targetCtx.strokeStyle = isRedline
+        ? `rgba(240, 92, 111, ${0.55 + pulse * 0.45})`
+        : this.hovered
+        ? C.goldBright
+        : "rgba(248, 250, 252, 0.22)";
+      targetCtx.lineWidth = isRedline ? 3 : 1.75;
+      targetCtx.stroke();
+
+      // Cooling ripple halo when player cools RPM
+      if (this.coolPulse > 0) {
+        targetCtx.strokeStyle = `rgba(58, 214, 163, ${this.coolPulse * 0.7})`;
+        targetCtx.lineWidth = 2 + this.coolPulse * 5;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r + 6 + (1 - this.coolPulse) * 14, 0, TAU);
+        targetCtx.stroke();
+      }
+
+      // 2. Rotating mechanical flywheel ring & 6 spokes
+      targetCtx.save();
+      targetCtx.translate(cx, cy);
+      targetCtx.rotate(this.ringAngle);
+
+      const spokeR = r - 24;
+      targetCtx.strokeStyle = isRedline
+        ? "rgba(240, 92, 111, 0.34)"
+        : "rgba(242, 193, 78, 0.24)";
+      targetCtx.lineWidth = 6;
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, spokeR, 0, TAU);
+      targetCtx.stroke();
+
+      // 6 brass spokes connecting hub to rotating flywheel rim
+      targetCtx.strokeStyle = "rgba(248, 250, 252, 0.14)";
+      targetCtx.lineWidth = 3;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6;
+        targetCtx.beginPath();
+        targetCtx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+        targetCtx.lineTo(Math.cos(a) * spokeR, Math.sin(a) * spokeR);
+        targetCtx.stroke();
+      }
+
+      // 12 outer rotating notch markers for unmistakable rotation speed
+      targetCtx.strokeStyle = isRedline ? C.crimson : C.gold;
+      targetCtx.lineWidth = 2.4;
+      for (let i = 0; i < 12; i++) {
+        const a = (i * TAU) / 12;
+        targetCtx.beginPath();
+        targetCtx.moveTo(Math.cos(a) * (spokeR - 5), Math.sin(a) * (spokeR - 5));
+        targetCtx.lineTo(Math.cos(a) * (spokeR + 5), Math.sin(a) * (spokeR + 5));
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+
+      // 3. Zone Arcs: SAFE (0–60), WARNING (60–85), REDLINE (85–100)
+      const arcR = r - 8;
+      const arcW = 12;
+      const a0 = this.rpmToAngle(0);
+      const aWarn = this.rpmToAngle(this.warningRpm);
+      const aRed = this.rpmToAngle(this.redlineRpm);
+      const aMax = this.rpmToAngle(this.maxRpm);
+
+      // Track recess
+      targetCtx.strokeStyle = "rgba(248, 250, 252, 0.08)";
+      targetCtx.lineWidth = arcW;
+      targetCtx.lineCap = "butt";
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, arcR, a0, aMax);
+      targetCtx.stroke();
+
+      // SAFE arc (0–60)
+      targetCtx.strokeStyle = C.emerald;
+      targetCtx.lineWidth = arcW - 1;
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, arcR, a0, aWarn - 0.025);
+      targetCtx.stroke();
+
+      // WARNING arc (60–85)
+      targetCtx.strokeStyle = C.gold;
+      targetCtx.lineWidth = arcW - 1;
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, arcR, aWarn + 0.025, aRed - 0.025);
+      targetCtx.stroke();
+
+      // REDLINE arc (85–100)
+      targetCtx.strokeStyle = isRedline ? "#ff7285" : C.crimson;
+      targetCtx.lineWidth = isRedline ? arcW + 2 : arcW - 1;
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, arcR, aRed + 0.025, aMax);
+      targetCtx.stroke();
+
+      // 4. Scale ticks & labels (0, 25, 50, 60, 85, 100)
+      const majorVals = [0, 25, 50, 60, 85, 100];
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.font = `700 10px ${CFG.FONTS.mono}`;
+
+      for (let v = 0; v <= 100; v += 5) {
+        const a = this.rpmToAngle(v);
+        const isMajor = majorVals.includes(v);
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        targetCtx.strokeStyle = v >= this.redlineRpm
+          ? C.crimson
+          : isMajor
+          ? C.white
+          : "rgba(248, 250, 252, 0.3)";
+        targetCtx.lineWidth = isMajor ? 2 : 1;
+        targetCtx.beginPath();
+        targetCtx.moveTo(cx + cos * (arcR - (isMajor ? 14 : 9)), cy + sin * (arcR - (isMajor ? 14 : 9)));
+        targetCtx.lineTo(cx + cos * (arcR - 3), cy + sin * (arcR - 3));
+        targetCtx.stroke();
+
+        if (isMajor) {
+          targetCtx.fillStyle = v >= this.redlineRpm ? "#ff8899" : v === 60 ? C.goldBright : C.textSoft;
+          targetCtx.fillText(String(v), cx + cos * (arcR - 25), cy + sin * (arcR - 25));
+        }
+      }
+
+      // 5. Tapered Smooth Needle
+      const nAngle = this.rpmToAngle(this.displayRpm);
+      targetCtx.save();
+      targetCtx.translate(cx, cy);
+      targetCtx.rotate(nAngle);
+
+      const nColor = isRedline ? "#ff7285" : zone === "WARNING" ? C.goldBright : C.white;
+      targetCtx.fillStyle = nColor;
+      targetCtx.beginPath();
+      targetCtx.moveTo(arcR - 2, 0);
+      targetCtx.lineTo(-10, -4.5);
+      targetCtx.lineTo(-16, 0);
+      targetCtx.lineTo(-10, 4.5);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.restore();
+
+      // Center hub cap
+      targetCtx.fillStyle = "#0b1122";
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, 18, 0, TAU);
+      targetCtx.fill();
+      targetCtx.strokeStyle = isRedline ? C.crimson : C.gold;
+      targetCtx.lineWidth = 2;
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = isRedline ? "#ff8899" : C.white;
+      targetCtx.font = `700 11px ${CFG.FONTS.mono}`;
+      targetCtx.fillText(String(Math.round(this.displayRpm)), cx, cy + 0.5);
+
+      // 6. Bottom Numeric RPM & Zone Readout inside open sweep bottom
+      targetCtx.fillStyle = isRedline ? "#ff8899" : zone === "WARNING" ? C.goldBright : C.emerald;
+      targetCtx.font = `700 12px ${CFG.FONTS.display}`;
+      targetCtx.fillText(isRedline ? "REDLINE!" : zone, cx, cy + 44);
+
+      targetCtx.fillStyle = C.textMuted;
+      targetCtx.font = `700 10px ${CFG.FONTS.mono}`;
+      targetCtx.fillText(`RL ${this.redlineRpm} • CLICK/1-4`, cx, cy + 62);
+
+      targetCtx.restore();
+    }
+  }
+
+  global.Flywheel = Flywheel;
+
+  const flywheel = new Flywheel();
+
+  function coolFlywheel(amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
+    flywheel.cool(amount);
+    Sound.coolVent();
+    spawnFloater(flywheel.x, flywheel.y - flywheel.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
+  }
+
+  /* ------------------------------------------------------------------
    * Core Game State
    * ------------------------------------------------------------------ */
   let state = STATES.MENU;
@@ -550,6 +819,10 @@
     }
     currentLevelIndex = clamped;
     run = createEmptyRun(targetLvl);
+    flywheel.reset(
+      CFG.FLYWHEEL.BASE_SPIN_RATE + clamped * CFG.FLYWHEEL.SPIN_RATE_STEP,
+      CFG.FLYWHEEL.START_RPM
+    );
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -639,6 +912,9 @@
 
     if (keyIndex >= 0 && keyIndex < 4) {
       run.keyFlash[keyIndex] = 1.0;
+      coolFlywheel(10 + keyIndex * 3);
+    } else {
+      flywheel.cool(8);
     }
 
     const delta = Math.abs(angleDiff(run.needleAngle, run.gateAngle));
@@ -881,6 +1157,10 @@
     // Orbiting Penumbra shadow sweep bonus band
     run.penumbraAngle = normalizeAngle(run.penumbraAngle + run.penumbraSpeed * dt);
 
+    // Update flywheel (0–100 RPM, redline at 85)
+    flywheel.hovered = state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y);
+    flywheel.update(dt);
+
     // Decay 1-4 key press flashes
     for (let i = 0; i < 4; i++) {
       if (run.keyFlash[i] > 0) run.keyFlash[i] = Math.max(0, run.keyFlash[i] - dt * 3.8);
@@ -892,7 +1172,7 @@
     run.rpmSampleTimer += dt;
     if (run.rpmSampleTimer >= 0.08) {
       run.rpmSampleTimer = 0;
-      run.rpmHistory.push(clamp(run.rpmDisplay / D.MAX_RPM, 0.06, 1));
+      run.rpmHistory.push(clamp(flywheel.rpm / flywheel.maxRpm, 0.04, 1));
       if (run.rpmHistory.length > 36) run.rpmHistory.shift();
     }
 
@@ -1395,7 +1675,7 @@
   }
 
   function drawPlayHUD() {
-    // --- TOP LEFT: Mission, Score & Combo ---
+    // --- TOP LEFT: Mission, Score, Target & Combo ---
     drawGlassPanel(28, 28, 298, 154, C.panelBorder, 18);
 
     ctx.textAlign = "left";
@@ -1405,43 +1685,46 @@
     ctx.fillText(`${CFG.TITLE}  •  ${run.level.code}`, 48, 46);
 
     ctx.fillStyle = C.white;
-    ctx.font = `700 24px ${CFG.FONTS.display}`;
+    ctx.font = `700 23px ${CFG.FONTS.display}`;
     ctx.fillText(run.level.name, 48, 66);
 
     ctx.fillStyle = C.textMuted;
-    ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("SCORE", 48, 110);
-    ctx.fillText("COMBO", 196, 110);
+    ctx.font = `700 11px ${CFG.FONTS.display}`;
+    ctx.fillText("SCORE", 48, 108);
+    ctx.fillText("TARGET", 154, 108);
+    ctx.fillText("COMBO", 242, 108);
 
-    ctx.fillStyle = run.score >= run.level.targetScore ? C.goldBright : C.white;
-    ctx.font = `700 30px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.score.toLocaleString(), 48, 129);
+    ctx.fillStyle = run.score >= run.level.targetScore ? C.emerald : C.white;
+    ctx.font = `700 24px ${CFG.FONTS.mono}`;
+    ctx.fillText(run.score.toLocaleString(), 48, 128);
+
+    ctx.fillStyle = C.goldBright;
+    ctx.fillText(run.level.targetScore.toLocaleString(), 154, 128);
 
     const mult = Math.min(1 + Math.max(0, run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
     ctx.fillStyle = run.combo >= 3 ? C.goldBright : run.combo > 0 ? C.gold : C.textSoft;
-    ctx.fillText(`x${mult.toFixed(2).replace(/\.00$/, "")}`, 196, 129);
+    ctx.fillText(`x${mult.toFixed(1).replace(/\.0$/, "")}`, 242, 128);
 
-    // --- LEFT MID: Phase Profile & Target Score ---
-    drawGlassPanel(28, 200, 298, 96, C.panelBorderWhite, 16);
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("TARGET SCORE", 48, 218);
-
-    ctx.fillStyle = run.score >= run.level.targetScore ? C.emerald : C.goldBright;
-    ctx.font = `700 26px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.level.targetScore.toLocaleString(), 48, 238);
-
-    ctx.fillStyle = C.textSoft;
-    ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.textAlign = "right";
-    ctx.fillText(run.level.tag, 306, 222);
-    ctx.textAlign = "left";
-    ctx.fillStyle = C.textMuted;
-    ctx.fillText(
-      run.score >= run.level.targetScore ? "TARGET REACHED" : `${Math.max(0, run.level.targetScore - run.score).toLocaleString()} TO GO`,
-      48,
-      270
+    // --- LEFT MID: Flywheel Dial Panel (RPM 0–100, Redline 85) ---
+    drawGlassPanel(
+      28,
+      200,
+      298,
+      304,
+      flywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorderWhite,
+      18
     );
+    ctx.fillStyle = flywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("FLYWHEEL RPM (0–100)", 48, 218);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = C.crimson;
+    ctx.font = `700 11px ${CFG.FONTS.mono}`;
+    ctx.fillText("REDLINE 85", 306, 219);
+    ctx.textAlign = "left";
+
+    flywheel.draw(ctx, elapsedTime);
 
     // --- BOTTOM LEFT: RPM Telemetry & Lock History ---
     drawGlassPanel(28, 520, 298, 170, C.panelBorderWhite, 18);
@@ -2568,7 +2851,12 @@
 
     ctx.restore();
 
-    canvas.style.cursor = pointer.hoveredId ? "pointer" : state === STATES.PLAY ? "crosshair" : "default";
+    canvas.style.cursor =
+      pointer.hoveredId || (state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y))
+        ? "pointer"
+        : state === STATES.PLAY
+        ? "crosshair"
+        : "default";
   }
 
   /* ------------------------------------------------------------------
@@ -2619,6 +2907,11 @@
     }
 
     if (state === STATES.PLAY) {
+      // Clicking the Flywheel dial cools RPM smoothly without spending a seal
+      if (flywheel.containsPoint(pos.x, pos.y)) {
+        coolFlywheel(CFG.FLYWHEEL.COOL_PER_CLICK);
+        return;
+      }
       handlePlayClick();
     }
   });
@@ -2689,10 +2982,13 @@
     restart: restartCurrentLevel,
     getUnlockedLevel: () => progress.unlockedLevel,
     isLevelUnlocked,
+    getFlywheel: () => flywheel,
     getRunSnapshot: () => ({
       state,
       level: currentLevelIndex + 1,
       targetScore: run.level.targetScore,
+      flywheelRpm: flywheel.rpm,
+      flywheelZone: flywheel.getZone(),
       locks: run.locks,
       targetLocks: run.level.targetLocks,
       integrity: run.integrity,

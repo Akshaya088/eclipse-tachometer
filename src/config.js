@@ -40,6 +40,21 @@
       MAX_RPM: 12000
     },
 
+    FLYWHEEL: {
+      CENTER_X: 177,
+      CENTER_Y: 356,
+      RADIUS: 96,
+      MIN_RPM: 0,
+      MAX_RPM: 100,
+      WARNING_RPM: 60,
+      REDLINE_RPM: 85,
+      START_RPM: 42,
+      COOL_PER_CLICK: 14,
+      COOL_DAMPING: 6.5,
+      BASE_SPIN_RATE: 4.5,
+      SPIN_RATE_STEP: 0.9
+    },
+
     COLORS: {
       bg: "#050811",
       bgMid: "#0b1224",
