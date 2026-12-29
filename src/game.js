@@ -448,6 +448,9 @@
   class Flywheel {
     constructor(options = {}) {
       const F = CFG.FLYWHEEL;
+      this.id = options.id || "A";
+      this.label = options.label || "FLYWHEEL A";
+      this.panelBounds = options.panelBounds || { x: 28, y: 108, w: 298, h: 320 };
       this.x = options.x !== undefined ? options.x : F.CENTER_X;
       this.y = options.y !== undefined ? options.y : F.CENTER_Y;
       this.radius = options.radius !== undefined ? options.radius : F.RADIUS;
@@ -494,11 +497,12 @@
     }
 
     containsPoint(px, py) {
-      // Generous forgiving hitbox covering the entire Flywheel dial & panel
+      // Generous forgiving hitbox covering the entire Flywheel dial & its panel
       const dx = px - this.x;
       const dy = py - this.y;
       const insideCircle = dx * dx + dy * dy <= (this.radius + 42) * (this.radius + 42);
-      const insidePanel = px >= 28 && px <= 326 && py >= 200 && py <= 504;
+      const b = this.panelBounds;
+      const insidePanel = px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
       return insideCircle || insidePanel;
     }
 
@@ -700,18 +704,56 @@
 
   global.Flywheel = Flywheel;
 
-  const flywheel = new Flywheel();
+  const flywheel = new Flywheel({
+    id: "A",
+    label: "FLYWHEEL A",
+    x: CFG.FLYWHEEL.CENTER_X,
+    y: CFG.FLYWHEEL.CENTER_Y,
+    panelBounds: { x: 28, y: 108, w: 298, h: 320 }
+  });
 
-  function coolFlywheel(amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
-    flywheel.cool(amount);
+  const partnerFlywheel = new Flywheel({
+    id: "B",
+    label: "FLYWHEEL B",
+    x: CFG.FLYWHEEL.PARTNER_X,
+    y: CFG.FLYWHEEL.PARTNER_Y,
+    startRpm: CFG.FLYWHEEL.PARTNER_START_RPM,
+    panelBounds: { x: W - 326, y: 108, w: 298, h: 320 }
+  });
+
+  const energyLink = {
+    stress: 0,       // 0 (calm emerald/gold) -> 1 (bright amber/red)
+    flowDir: 0,      // +1 A->B, -1 B->A, 0 balanced
+    heatTransfer: 0, // current heat flow rate pushed to partner
+    calmPulse: 0,    // brief emerald pulse when calming shares relief
+    calmDir: 0       // +1 A->B, -1 B->A
+  };
+
+  function coolFlywheel(target = flywheel, amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
+    // Support legacy coolFlywheel(amount) signature if called with a number
+    if (typeof target === "number") {
+      amount = target;
+      target = flywheel;
+    }
+    const partner = target === flywheel ? partnerFlywheel : flywheel;
+    const sharedRelief = amount * CFG.FLYWHEEL.PARTNER_COOL_SHARE;
+
+    target.cool(amount);
+    partner.cool(sharedRelief);
+
+    energyLink.calmPulse = 1.0;
+    energyLink.calmDir = target === flywheel ? 1 : -1;
+
     Sound.coolVent();
-    spawnFloater(flywheel.x, flywheel.y - flywheel.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
+    spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
+    spawnFloater(partner.x, partner.y - partner.radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
   }
 
   /* ------------------------------------------------------------------
    * Core Game State
    * ------------------------------------------------------------------ */
   let state = STATES.MENU;
+  let returnState = STATES.MENU;
   let currentLevelIndex = 0;
 
   let elapsedTime = 0;
@@ -838,10 +880,13 @@
     }
     currentLevelIndex = clamped;
     run = createEmptyRun(targetLvl);
-    flywheel.reset(
-      CFG.FLYWHEEL.BASE_SPIN_RATE + clamped * CFG.FLYWHEEL.SPIN_RATE_STEP,
-      CFG.FLYWHEEL.START_RPM
-    );
+    const baseSpin = CFG.FLYWHEEL.BASE_SPIN_RATE + clamped * CFG.FLYWHEEL.SPIN_RATE_STEP;
+    flywheel.reset(baseSpin, CFG.FLYWHEEL.START_RPM);
+    partnerFlywheel.reset(baseSpin * 0.94, CFG.FLYWHEEL.PARTNER_START_RPM);
+    energyLink.stress = 0;
+    energyLink.flowDir = 0;
+    energyLink.heatTransfer = 0;
+    energyLink.calmPulse = 0;
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -931,9 +976,14 @@
 
     if (keyIndex >= 0 && keyIndex < 4) {
       run.keyFlash[keyIndex] = 1.0;
-      coolFlywheel(10 + keyIndex * 3);
+      const target = keyIndex < 2 ? flywheel : partnerFlywheel;
+      const amt = keyIndex % 2 === 0 ? 11 : 15;
+      coolFlywheel(target, amt);
     } else {
-      flywheel.cool(8);
+      // Clicking the central eclipse dial gently calms both paired flywheels
+      flywheel.cool(6);
+      partnerFlywheel.cool(6);
+      energyLink.calmPulse = Math.max(energyLink.calmPulse, 0.55);
     }
 
     const delta = Math.abs(angleDiff(run.needleAngle, run.gateAngle));
@@ -1187,20 +1237,49 @@
     // Orbiting Penumbra shadow sweep bonus band
     run.penumbraAngle = normalizeAngle(run.penumbraAngle + run.penumbraSpeed * dt);
 
-    // Update flywheel (0–100 RPM, redline at 85)
+    // Update paired flywheels (0–100 RPM, redline at 85)
     flywheel.hovered = state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y);
+    partnerFlywheel.hovered = state === STATES.PLAY && partnerFlywheel.containsPoint(pointer.x, pointer.y);
     flywheel.update(dt);
+    partnerFlywheel.update(dt);
 
-    // Award +10 score periodically while the Flywheel dial stays in the SAFE zone
-    if (flywheel.getZone() === "SAFE") {
+    // Coupled thermal transfer: if one dial gets hot, push a little heat to its partner
+    const hotThreshold = CFG.FLYWHEEL.HEAT_TRANSFER_THRESHOLD;
+    const transferRate = CFG.FLYWHEEL.HEAT_TRANSFER_RATE;
+    let heatFlow = 0;
+    let flowDir = 0;
+
+    if (flywheel.rpm > hotThreshold && flywheel.rpm > partnerFlywheel.rpm + 1.5) {
+      const excess = flywheel.rpm - hotThreshold;
+      const push = excess * transferRate * dt;
+      partnerFlywheel.targetRpm = clamp(partnerFlywheel.targetRpm + push, 0, partnerFlywheel.maxRpm);
+      heatFlow = push / Math.max(dt, 0.001);
+      flowDir = 1; // A -> B
+    } else if (partnerFlywheel.rpm > hotThreshold && partnerFlywheel.rpm > flywheel.rpm + 1.5) {
+      const excess = partnerFlywheel.rpm - hotThreshold;
+      const push = excess * transferRate * dt;
+      flywheel.targetRpm = clamp(flywheel.targetRpm + push, 0, flywheel.maxRpm);
+      heatFlow = push / Math.max(dt, 0.001);
+      flowDir = -1; // B -> A
+    }
+
+    const peakRpm = Math.max(flywheel.rpm, partnerFlywheel.rpm);
+    const stressTarget = clamp((peakRpm - 30) / (flywheel.maxRpm - 30), 0, 1);
+    energyLink.stress = lerp(energyLink.stress, stressTarget, Math.min(1, dt * 6));
+    energyLink.flowDir = flowDir;
+    energyLink.heatTransfer = heatFlow;
+    if (energyLink.calmPulse > 0) energyLink.calmPulse = Math.max(0, energyLink.calmPulse - dt * 2.2);
+
+    // Award +10 score periodically while BOTH dials stay safe (or primary safe)
+    if (flywheel.getZone() === "SAFE" && partnerFlywheel.getZone() === "SAFE") {
       run.safeZoneTimer += dt;
       if (run.safeZoneTimer >= CFG.SCORING.SAFE_ZONE_INTERVAL) {
         run.safeZoneTimer -= CFG.SCORING.SAFE_ZONE_INTERVAL;
         run.safeZoneTicks += 1;
         run.score += CFG.SCORING.SAFE_ZONE_SCORE;
         spawnFloater(
-          flywheel.x,
-          flywheel.y - flywheel.radius - 10,
+          D.CENTER_X,
+          D.CENTER_Y - D.OUTER_RADIUS + 8,
           `+${CFG.SCORING.SAFE_ZONE_SCORE}`,
           "SAFE ZONE",
           C.emerald
@@ -1656,34 +1735,34 @@
     }
     ctx.restore();
 
-    // Central Umbra Readout during PLAY (bold, high contrast)
+    // Central Umbra Readout during PLAY (bold, high contrast, scaled cleanly inside CORE_RADIUS)
     if (isPlayMode) {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
       ctx.fillStyle = C.gold;
-      ctx.font = `700 12px ${CFG.FONTS.display}`;
-      ctx.fillText("ECLIPSE SYNC", cx, cy - 52);
+      ctx.font = `700 11px ${CFG.FONTS.display}`;
+      ctx.fillText("ECLIPSE SYNC", cx, cy - 45);
 
       ctx.fillStyle = C.white;
-      ctx.font = `700 58px ${CFG.FONTS.display}`;
-      ctx.fillText(`${run.locks}`, cx - 22, cy - 4);
+      ctx.font = `700 50px ${CFG.FONTS.display}`;
+      ctx.fillText(`${run.locks}`, cx - 20, cy - 4);
       ctx.fillStyle = C.gold;
-      ctx.font = `700 28px ${CFG.FONTS.mono}`;
-      ctx.fillText(`/${run.level.targetLocks}`, cx + 28, cy + 4);
+      ctx.font = `700 24px ${CFG.FONTS.mono}`;
+      ctx.fillText(`/${run.level.targetLocks}`, cx + 26, cy + 4);
 
       ctx.fillStyle = C.textSoft;
-      ctx.font = `700 15px ${CFG.FONTS.mono}`;
-      ctx.fillText(`${Math.round(run.rpmDisplay).toLocaleString()} RPM`, cx, cy + 40);
+      ctx.font = `700 14px ${CFG.FONTS.mono}`;
+      ctx.fillText(`${Math.round(run.rpmDisplay).toLocaleString()} RPM`, cx, cy + 34);
 
       const dirLabel = run.direction > 0 ? "CW ↻" : "↺ CCW";
       ctx.fillStyle = C.textMuted;
-      ctx.font = `700 12px ${CFG.FONTS.mono}`;
-      ctx.fillText(dirLabel, cx, cy + 61);
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      ctx.fillText(dirLabel, cx, cy + 53);
 
       ctx.fillStyle = inPerfect ? C.goldBright : inGate ? C.white : "rgba(248, 250, 252, 0.56)";
-      ctx.font = `700 13px ${CFG.FONTS.display}`;
-      ctx.fillText(inPerfect ? "● PERFECT" : inGate ? "● CLICK NOW" : "CLICK ON GATE", cx, cy + 84);
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
+      ctx.fillText(inPerfect ? "● PERFECT" : inGate ? "● CLICK NOW" : "CLICK ON GATE", cx, cy + 73);
     }
   }
 
@@ -1723,68 +1802,425 @@
     return pw;
   }
 
-  function drawPlayHUD() {
-    // --- TOP LEFT: Mission, Score, Target & Combo ---
-    drawGlassPanel(28, 28, 298, 154, C.panelBorder, 18);
+  /* ------------------------------------------------------------------
+   * Top HUD Bar (Clean strip away from both dials)
+   * Shows: Level | Score / Target + Progress Bar | Heat / Stability Bar |
+   * Top-right icon buttons: Mute, How to Play (?), Restart (R)
+   * ------------------------------------------------------------------ */
+  function drawIconButton(id, x, y, size, iconType, isAlert, onClick) {
+    buttons.push({ id, x, y, w: size, h: size, onClick });
+    const hovered = pointer.hoveredId === id;
+    const cx = x + size / 2;
+    const cy = y + size / 2;
+
+    roundRectPath(ctx, x, y, size, size, 12);
+    ctx.fillStyle = hovered
+      ? "rgba(242, 193, 78, 0.22)"
+      : isAlert
+      ? "rgba(240, 92, 111, 0.16)"
+      : "rgba(18, 26, 46, 0.88)";
+    ctx.fill();
+    ctx.strokeStyle = hovered
+      ? C.goldBright
+      : isAlert
+      ? "rgba(240, 92, 111, 0.62)"
+      : "rgba(248, 250, 252, 0.28)";
+    ctx.lineWidth = hovered ? 2 : 1.3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = hovered ? C.goldBright : isAlert ? "#ff8899" : C.white;
+    ctx.fillStyle = hovered ? C.goldBright : isAlert ? "#ff8899" : C.white;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (iconType === "audio") {
+      // Speaker body
+      ctx.beginPath();
+      ctx.moveTo(cx - 9, cy - 4);
+      ctx.lineTo(cx - 4, cy - 4);
+      ctx.lineTo(cx + 2, cy - 9);
+      ctx.lineTo(cx + 2, cy + 9);
+      ctx.lineTo(cx - 4, cy + 4);
+      ctx.lineTo(cx - 9, cy + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      if (Sound.enabled) {
+        ctx.beginPath();
+        ctx.arc(cx + 4, cy, 4.5, -0.75, 0.75);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + 4, cy, 8.5, -0.7, 0.7);
+        ctx.stroke();
+      } else {
+        // Muted X mark
+        ctx.strokeStyle = "#ff8899";
+        ctx.beginPath();
+        ctx.moveTo(cx + 5, cy - 4.5);
+        ctx.lineTo(cx + 11, cy + 4.5);
+        ctx.moveTo(cx + 11, cy - 4.5);
+        ctx.lineTo(cx + 5, cy + 4.5);
+        ctx.stroke();
+      }
+    } else if (iconType === "help") {
+      ctx.font = `700 22px ${CFG.FONTS.display}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("?", cx, cy + 1);
+    } else if (iconType === "restart") {
+      // Circular reload arrow
+      ctx.beginPath();
+      ctx.arc(cx, cy - 1, 8.5, -Math.PI * 0.25, Math.PI * 1.45);
+      ctx.stroke();
+      // Arrowhead
+      ctx.beginPath();
+      ctx.moveTo(cx + 5.5, cy - 10.5);
+      ctx.lineTo(cx + 6.5, cy - 3.5);
+      ctx.lineTo(cx - 0.5, cy - 5);
+      ctx.closePath();
+      ctx.fill();
+      // Subtle "R" key hint badge bottom-right
+      roundRectPath(ctx, x + size - 15, y + size - 13, 14, 12, 4);
+      ctx.fillStyle = hovered ? C.goldBright : C.gold;
+      ctx.fill();
+      ctx.fillStyle = "#110d05";
+      ctx.font = `700 9px ${CFG.FONTS.mono}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("R", x + size - 8, y + size - 6.5);
+    }
+
+    ctx.restore();
+  }
+
+  function drawTopHUDBar() {
+    const barX = 20;
+    const barY = 12;
+    const barW = W - 40;
+    const barH = 68;
+
+    drawGlassPanel(
+      barX,
+      barY,
+      barW,
+      barH,
+      flywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorder,
+      16
+    );
+
+    // 1. LEFT: Level badge + Score / Target (e.g. 60/1200) + Progress Bar
+    drawPill(
+      barX + 16,
+      barY + 13,
+      `LVL ${run.level.id}`,
+      "#110d05",
+      C.gold,
+      C.goldBright
+    );
+
+    const scoreRatio = clamp(run.score / run.level.targetScore, 0, 1);
+    const goalReached = run.score >= run.level.targetScore;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 18px ${CFG.FONTS.mono}`;
+    ctx.fillStyle = goalReached ? C.emerald : C.white;
+    ctx.fillText(`${run.score}/${run.level.targetScore}`, barX + 94, barY + 25);
+
+    ctx.textAlign = "right";
+    ctx.font = `700 11px ${CFG.FONTS.display}`;
+    ctx.fillStyle = goalReached ? C.emerald : C.goldBright;
+    ctx.fillText(
+      goalReached ? "TARGET REACHED ★" : `${Math.round(scoreRatio * 100)}% TO TARGET`,
+      barX + 430,
+      barY + 25
+    );
+
+    // Target Score Progress Bar
+    const spX = barX + 16;
+    const spY = barY + 46;
+    const spW = 414;
+    const spH = 11;
+    roundRectPath(ctx, spX, spY, spW, spH, 5.5);
+    ctx.fillStyle = "rgba(248, 250, 252, 0.14)";
+    ctx.fill();
+    if (scoreRatio > 0.005) {
+      const fillW = Math.max(11, spW * scoreRatio);
+      roundRectPath(ctx, spX, spY, fillW, spH, 5.5);
+      const sg = ctx.createLinearGradient(spX, spY, spX + spW, spY);
+      sg.addColorStop(0, goalReached ? C.emerald : C.gold);
+      sg.addColorStop(1, goalReached ? "#7ef5cd" : C.goldBright);
+      ctx.fillStyle = sg;
+      ctx.fill();
+    }
+
+    // Subtle divider
+    ctx.fillStyle = "rgba(248, 250, 252, 0.14)";
+    ctx.fillRect(barX + 452, barY + 14, 1.5, barH - 28);
+
+    // 2. CENTER: Heat / Stability Bar (peak of paired flywheels, Redline Danger at 85+)
+    const heatX = barX + 476;
+    const heatW = 436;
+    const peakDisplayRpm = Math.max(flywheel.displayRpm, partnerFlywheel.displayRpm);
+    const rpmRatio = clamp(peakDisplayRpm / flywheel.maxRpm, 0, 1);
+    const zone = peakDisplayRpm >= flywheel.redlineRpm
+      ? "REDLINE"
+      : peakDisplayRpm >= flywheel.warningRpm
+      ? "WARNING"
+      : "SAFE";
+    const isRedline = zone === "REDLINE";
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 10);
 
     ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = C.gold;
-    ctx.font = `700 12px ${CFG.FONTS.mono}`;
-    ctx.fillText(`${CFG.TITLE}  •  ${run.level.code}`, 48, 46);
+    ctx.textBaseline = "middle";
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillStyle = isRedline ? "#ff8899" : C.textSoft;
+    ctx.fillText("HEAT / STABILITY", heatX, barY + 25);
 
-    ctx.fillStyle = C.white;
-    ctx.font = `700 23px ${CFG.FONTS.display}`;
-    ctx.fillText(run.level.name, 48, 66);
+    ctx.textAlign = "right";
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillStyle = isRedline ? "#ff8899" : zone === "WARNING" ? C.goldBright : C.emerald;
+    ctx.fillText(
+      isRedline
+        ? `REDLINE DANGER! ${Math.round(peakDisplayRpm)}%`
+        : `${zone} • ${Math.round(peakDisplayRpm)}%`,
+      heatX + heatW,
+      barY + 25
+    );
 
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `700 11px ${CFG.FONTS.display}`;
-    ctx.fillText("SCORE", 48, 108);
-    ctx.fillText("TARGET", 154, 108);
-    ctx.fillText("COMBO", 242, 108);
+    const hbY = barY + 46;
+    const hbH = 11;
+    // Zone background track (subtle SAFE | WARNING | REDLINE hints)
+    const warnX = heatX + heatW * (flywheel.warningRpm / flywheel.maxRpm);
+    const redX = heatX + heatW * (flywheel.redlineRpm / flywheel.maxRpm);
 
-    ctx.fillStyle = run.score >= run.level.targetScore ? C.emerald : C.white;
-    ctx.font = `700 24px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.score.toLocaleString(), 48, 128);
+    roundRectPath(ctx, heatX, hbY, heatW, hbH, 5.5);
+    ctx.fillStyle = "rgba(248, 250, 252, 0.12)";
+    ctx.fill();
 
-    ctx.fillStyle = C.goldBright;
-    ctx.fillText(run.level.targetScore.toLocaleString(), 154, 128);
+    // Subtle crimson danger band at 85–100%
+    roundRectPath(ctx, redX, hbY, heatX + heatW - redX, hbH, 4);
+    ctx.fillStyle = isRedline
+      ? `rgba(240, 92, 111, ${0.38 + pulse * 0.28})`
+      : "rgba(240, 92, 111, 0.22)";
+    ctx.fill();
 
-    const mult = Math.min(1 + Math.max(0, run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-    ctx.fillStyle = run.combo >= 3 ? C.goldBright : run.combo > 0 ? C.gold : C.textSoft;
-    ctx.fillText(`x${mult.toFixed(1).replace(/\.0$/, "")}`, 242, 128);
+    // Active Heat Fill
+    if (rpmRatio > 0.005) {
+      const hFillW = Math.max(11, heatW * rpmRatio);
+      roundRectPath(ctx, heatX, hbY, hFillW, hbH, 5.5);
+      ctx.fillStyle = isRedline
+        ? pulse > 0.5 ? "#ff7285" : C.crimson
+        : zone === "WARNING"
+        ? C.gold
+        : C.emerald;
+      ctx.fill();
+    }
 
-    // --- LEFT MID: Flywheel Dial Panel (RPM 0–100, Redline 85) ---
+    // Crisp zone divider ticks (60% warning, 85% redline threshold)
+    ctx.fillStyle = "rgba(248, 250, 252, 0.5)";
+    ctx.fillRect(warnX, hbY - 2, 1.5, hbH + 4);
+    ctx.fillStyle = C.crimson;
+    ctx.fillRect(redX, hbY - 3, 2, hbH + 6);
+
+    // Subtle divider before right icon group
+    ctx.fillStyle = "rgba(248, 250, 252, 0.14)";
+    ctx.fillRect(W - 196, barY + 14, 1.5, barH - 28);
+
+    // 3. TOP-RIGHT: Mute, How to Play (?), Restart (R) icon buttons
+    drawIconButton("hud_audio", W - 178, barY + 12, 44, "audio", !Sound.enabled, () => {
+      Sound.enabled = !Sound.enabled;
+      if (Sound.enabled) Sound.uiClick();
+    });
+
+    drawIconButton("hud_help", W - 124, barY + 12, 44, "help", false, () => {
+      Sound.uiClick();
+      returnState = STATES.PLAY;
+      setState(STATES.HOW_TO_PLAY);
+    });
+
+    drawIconButton("hud_restart", W - 70, barY + 12, 44, "restart", false, () => {
+      restartCurrentLevel();
+    });
+  }
+
+  /* ------------------------------------------------------------------
+   * Glowing Energy Lines Connecting Paired Flywheels (A ↔ B)
+   * Shifts from calm emerald/gold → bright amber → urgent red with stress
+   * ------------------------------------------------------------------ */
+  function drawEnergyLinks() {
+    const s = energyLink.stress; // 0..1
+    const calm = energyLink.calmPulse;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * (4 + s * 10));
+
+    // Smooth RGB blend: calm emerald/gold -> bright amber -> urgent red
+    let r, g, b;
+    if (calm > 0.25 && s < 0.72) {
+      // Emerald relief tint when calming shares help to partner
+      r = Math.round(lerp(242, 58, calm));
+      g = Math.round(lerp(193, 214, calm));
+      b = Math.round(lerp(78, 163, calm));
+    } else if (s < 0.5) {
+      const t = s * 2;
+      r = Math.round(lerp(58, 245, t));
+      g = Math.round(lerp(214, 158, t));
+      b = Math.round(lerp(163, 11, t));
+    } else {
+      const t = (s - 0.5) * 2;
+      r = Math.round(lerp(245, 255, t));
+      g = Math.round(lerp(158, 62, t));
+      b = Math.round(lerp(11, 86, t));
+    }
+
+    const coreColor = `rgb(${r}, ${g}, ${b})`;
+    const glowColor = `rgba(${r}, ${g}, ${b}, ${0.18 + s * 0.24 + pulse * 0.08})`;
+    const midGlow = `rgba(${r}, ${g}, ${b}, ${0.34 + s * 0.34 + pulse * 0.1})`;
+
+    const ax = flywheel.x + flywheel.radius + 10;
+    const ay = flywheel.y;
+    const bx = partnerFlywheel.x - partnerFlywheel.radius - 10;
+    const by = partnerFlywheel.y;
+
+    // Upper and lower luminous energy conduits arching around the central dial
+    const conduits = [
+      { sy: ay - 26, c1x: 430, c1y: 170, c2x: 850, c2y: 170, ey: by - 26 },
+      { sy: ay + 26, c1x: 430, c1y: 446, c2x: 850, c2y: 446, ey: by + 26 }
+    ];
+
+    ctx.save();
+    ctx.lineCap = "round";
+
+    for (let idx = 0; idx < conduits.length; idx++) {
+      const c = conduits[idx];
+
+      // Outer diffused glow pass (60FPS alternative to shadowBlur)
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = 14 + s * 8;
+      ctx.beginPath();
+      ctx.moveTo(ax, c.sy);
+      ctx.bezierCurveTo(c.c1x, c.c1y, c.c2x, c.c2y, bx, c.ey);
+      ctx.stroke();
+
+      // Mid plasma halo pass
+      ctx.strokeStyle = midGlow;
+      ctx.lineWidth = 6 + s * 4;
+      ctx.beginPath();
+      ctx.moveTo(ax, c.sy);
+      ctx.bezierCurveTo(c.c1x, c.c1y, c.c2x, c.c2y, bx, c.ey);
+      ctx.stroke();
+
+      // Crisp inner energy filament
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = 2.4 + s * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ax, c.sy);
+      ctx.bezierCurveTo(c.c1x, c.c1y, c.c2x, c.c2y, bx, c.ey);
+      ctx.stroke();
+
+      // Animated traveling energy nodes showing heat push or calm relief direction
+      const activeDir = calm > 0.25 ? energyLink.calmDir : energyLink.flowDir;
+      const speed = 0.55 + s * 0.95 + calm * 0.8;
+      const nodeCount = 3;
+      for (let k = 0; k < nodeCount; k++) {
+        let t = (elapsedTime * speed + k / nodeCount + idx * 0.17) % 1;
+        if (activeDir < 0) t = 1 - t;
+        else if (activeDir === 0 && idx === 1) t = 1 - t;
+
+        const omt = 1 - t;
+        const nx = omt * omt * omt * ax + 3 * omt * omt * t * c.c1x + 3 * omt * t * t * c.c2x + t * t * t * bx;
+        const ny = omt * omt * omt * c.sy + 3 * omt * omt * t * c.c1y + 3 * omt * t * t * c.c2y + t * t * t * c.ey;
+
+        ctx.fillStyle = glowColor;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 8 + s * 4, 0, TAU);
+        ctx.fill();
+
+        ctx.fillStyle = calm > 0.25 ? "#b8ffea" : "#fff8e8";
+        ctx.beginPath();
+        ctx.arc(nx, ny, 3.2 + s * 1.2, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Small glowing bridge connector pins on left & right flywheel rims
+    for (const [px, py] of [[ax, ay - 26], [ax, ay + 26], [bx, by - 26], [bx, by + 26]]) {
+      ctx.fillStyle = midGlow;
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlayHUD() {
+    // --- CLEAN TOP HUD BAR (away from both dials) ---
+    drawTopHUDBar();
+
+    // --- TOP CENTER (just under HUD bar): Tide Banner ---
+    drawTideBanner();
+
+    // --- LEFT: Paired Flywheel A Panel (RPM 0–100, Redline 85) ---
     drawGlassPanel(
       28,
-      200,
+      108,
       298,
-      304,
+      320,
       flywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorderWhite,
       18
     );
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
     ctx.fillStyle = flywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("FLYWHEEL RPM (0–100)", 48, 218);
+    ctx.fillText("FLYWHEEL A • KEYS 1–2", 48, 126);
 
     ctx.textAlign = "right";
     ctx.fillStyle = C.crimson;
     ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("REDLINE 85", 306, 219);
+    ctx.fillText("RL 85", 306, 127);
     ctx.textAlign = "left";
 
     flywheel.draw(ctx, elapsedTime);
 
+    // --- RIGHT: Paired Flywheel B Panel (RPM 0–100, Redline 85) ---
+    drawGlassPanel(
+      W - 326,
+      108,
+      298,
+      320,
+      partnerFlywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorderWhite,
+      18
+    );
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = partnerFlywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("FLYWHEEL B • KEYS 3–4", W - 306, 126);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = C.crimson;
+    ctx.font = `700 11px ${CFG.FONTS.mono}`;
+    ctx.fillText("RL 85", W - 48, 127);
+    ctx.textAlign = "left";
+
+    partnerFlywheel.draw(ctx, elapsedTime);
+
     // --- BOTTOM LEFT: RPM Telemetry & Lock History ---
-    drawGlassPanel(28, 520, 298, 170, C.panelBorderWhite, 18);
+    drawGlassPanel(28, 448, 298, 182, C.panelBorderWhite, 18);
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("RPM TELEMETRY", 48, 538);
+    ctx.fillText("RPM TELEMETRY", 48, 466);
 
     const gx = 48;
-    const gy = 562;
+    const gy = 490;
     const gw = 258;
-    const gh = 54;
+    const gh = 62;
     roundRectPath(ctx, gx, gy, gw, gh, 10);
     ctx.fillStyle = "rgba(4, 7, 15, 0.72)";
     ctx.fill();
@@ -1805,13 +2241,13 @@
 
     ctx.fillStyle = C.textMuted;
     ctx.font = `700 11px ${CFG.FONTS.display}`;
-    ctx.fillText("LOCK HISTORY", 48, 632);
+    ctx.fillText("LOCK HISTORY", 48, 568);
 
     const recent = run.shotHistory.slice(-14);
     for (let i = 0; i < 14; i++) {
       const code = recent[i];
       ctx.beginPath();
-      ctx.arc(56 + i * 18.5, 662, 5.5, 0, TAU);
+      ctx.arc(56 + i * 18.5, 598, 5.5, 0, TAU);
       if (code === "P") ctx.fillStyle = C.gold;
       else if (code === "G") ctx.fillStyle = C.white;
       else if (code === "M" || code === "R") ctx.fillStyle = C.crimson;
@@ -1819,107 +2255,59 @@
       ctx.fill();
     }
 
-    // --- TOP RIGHT: Integrity Seals & Timer ---
-    drawGlassPanel(W - 326, 28, 298, 154, run.integrity <= 1 ? "rgba(240, 92, 111, 0.65)" : C.panelBorder, 18);
+    // --- BOTTOM RIGHT: Integrity Seals, Solar Window & Navigation ---
+    drawGlassPanel(W - 326, 448, 298, 182, run.integrity <= 1 ? "rgba(240, 92, 111, 0.65)" : C.panelBorder, 18);
 
     ctx.fillStyle = C.textMuted;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("INTEGRITY SEALS", W - 306, 46);
+    ctx.fillText("INTEGRITY SEALS", W - 306, 466);
 
     for (let i = 0; i < run.maxIntegrity; i++) {
-      drawHexPip(W - 288 + i * 44, 84, 14, i < run.integrity);
+      drawHexPip(W - 288 + i * 44, 502, 13, i < run.integrity);
     }
 
     const timerRatio = clamp(run.timeLeft / run.timeLimit, 0, 1);
     const tColor = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.goldBright : C.white;
     ctx.fillStyle = C.textMuted;
-    ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("SOLAR WINDOW", W - 306, 116);
+    ctx.font = `700 11px ${CFG.FONTS.display}`;
+    ctx.fillText("SOLAR WINDOW", W - 306, 530);
 
     ctx.textAlign = "right";
     ctx.fillStyle = tColor;
-    ctx.font = `700 24px ${CFG.FONTS.mono}`;
-    ctx.fillText(`${run.timeLeft.toFixed(1)}s`, W - 48, 109);
+    ctx.font = `700 20px ${CFG.FONTS.mono}`;
+    ctx.fillText(`${run.timeLeft.toFixed(1)}s`, W - 48, 524);
     ctx.textAlign = "left";
 
     // Rounded timer bar
-    roundRectPath(ctx, W - 306, 146, 258, 12, 6);
+    roundRectPath(ctx, W - 306, 552, 258, 10, 5);
     ctx.fillStyle = "rgba(248, 250, 252, 0.12)";
     ctx.fill();
     if (timerRatio > 0.01) {
-      roundRectPath(ctx, W - 306, 146, Math.max(12, 258 * timerRatio), 12, 6);
+      roundRectPath(ctx, W - 306, 552, Math.max(10, 258 * timerRatio), 10, 5);
       ctx.fillStyle = timerRatio < 0.25 ? C.crimson : C.gold;
       ctx.fill();
     }
 
-    // --- RIGHT MID: Lock Accuracy Tally ---
-    drawGlassPanel(W - 326, 200, 298, 96, C.panelBorderWhite, 16);
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("PERFECT", W - 306, 218);
-    ctx.fillText("LOCKED", W - 210, 218);
-    ctx.fillText("MISS", W - 114, 218);
-
-    ctx.font = `700 30px ${CFG.FONTS.mono}`;
-    ctx.fillStyle = C.goldBright;
-    ctx.fillText(String(run.perfects), W - 306, 244);
-    ctx.fillStyle = C.white;
-    ctx.fillText(String(run.goods), W - 210, 244);
-    ctx.fillStyle = C.crimson;
-    ctx.fillText(String(run.misses), W - 114, 244);
-
-    // --- TOP CENTER: Tide Banner (Animated Wave Arrow + Countdown Bar + 2s Glow Warning) ---
-    drawTideBanner();
-
-    // --- BOTTOM RIGHT: Controls & Quick Actions ---
-    drawGlassPanel(W - 326, 520, 298, 170, C.panelBorder, 18);
-    const tideIsEbb = run.tideState === "EBB";
-    ctx.fillStyle = C.gold;
-    ctx.font = `700 12px ${CFG.FONTS.display}`;
-    ctx.fillText("CONTROLS  •  TIDE", W - 306, 538);
-
-    ctx.fillStyle = C.white;
-    ctx.font = `700 14px ${CFG.FONTS.display}`;
-    ctx.fillText("CLICK / 1–4 — Cool & Align", W - 306, 562);
-
-    ctx.fillStyle = tideIsEbb ? C.textSoft : C.goldBright;
-    ctx.fillText(tideIsEbb ? "TIDE: EBB ← (pulls left)" : "TIDE: FLOOD → (pulls right)", W - 306, 586);
-
-    ctx.fillStyle = C.textMuted;
-    ctx.fillText("R — Restart  •  ESC — Menu", W - 306, 610);
-
     drawButton({
-      id: "hud_restart",
+      id: "hud_levels",
       x: W - 306,
-      y: 638,
-      w: 84,
+      y: 576,
+      w: 122,
       h: 36,
-      label: "RETRY",
+      label: "LEVELS",
       variant: "secondary",
       fontSize: 13,
       radius: 10,
-      onClick: () => restartCurrentLevel()
-    });
-    drawButton({
-      id: "hud_audio",
-      x: W - 214,
-      y: 638,
-      w: 82,
-      h: 36,
-      label: Sound.enabled ? "SFX ON" : "MUTED",
-      variant: "ghost",
-      fontSize: 12,
-      radius: 10,
       onClick: () => {
-        Sound.enabled = !Sound.enabled;
-        if (Sound.enabled) Sound.uiClick();
+        Sound.uiClick();
+        setState(STATES.LEVELS);
       }
     });
     drawButton({
       id: "hud_menu",
-      x: W - 124,
-      y: 638,
-      w: 76,
+      x: W - 172,
+      y: 576,
+      w: 124,
       h: 36,
       label: "MENU",
       variant: "ghost",
@@ -1930,13 +2318,41 @@
         setState(STATES.MENU);
       }
     });
+
+    // --- BOTTOM CENTER COMPACT STATUS PILL (Accuracy, Combo & Link Status) ---
+    const mult = Math.min(1 + Math.max(0, run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
+    const pillW = 540;
+    const pillH = 38;
+    const pillX = (W - pillW) / 2;
+    const pillY = 664;
+    roundRectPath(ctx, pillX, pillY, pillW, pillH, 14);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.88)";
+    ctx.fill();
+    ctx.strokeStyle = energyLink.stress > 0.7 ? "rgba(240, 92, 111, 0.55)" : C.panelBorderWhite;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
+    ctx.fillStyle = C.textSoft;
+    const linkText = energyLink.flowDir > 0
+      ? "HEAT A→B"
+      : energyLink.flowDir < 0
+      ? "HEAT B→A"
+      : "LINK BALANCED";
+    ctx.fillText(
+      `COMBO x${mult.toFixed(1).replace(/\.0$/, "")}   •   P:${run.perfects}  G:${run.goods}  M:${run.misses}   •   ${linkText}`,
+      W / 2,
+      pillY + pillH / 2 + 0.5
+    );
   }
 
   function drawTideBanner() {
     const bw = 412;
-    const bh = 68;
+    const bh = 58;
     const bx = (W - bw) / 2;
-    const by = 22;
+    const by = 92;
     const isEbb = run.tideState === "EBB";
     const warnThreshold = CFG.TIDE.WARN_BEFORE_FLIP;
     const isWarning = run.tideTimer <= warnThreshold;
@@ -1981,12 +2397,12 @@
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillStyle = accent;
-    ctx.font = `700 18px ${CFG.FONTS.display}`;
-    ctx.fillText(isEbb ? "EBB TIDE" : "FLOOD TIDE", bx + 20, by + 26);
+    ctx.font = `700 17px ${CFG.FONTS.display}`;
+    ctx.fillText(isEbb ? "EBB TIDE" : "FLOOD TIDE", bx + 20, by + 22);
 
     // Animated sine wave + marching chevron arrow in center
     const wx = bx + 148;
-    const wy = by + 26;
+    const wy = by + 22;
     const ww = 122;
     const dir = isEbb ? -1 : 1;
 
@@ -1997,7 +2413,7 @@
     for (let i = 0; i <= 24; i++) {
       const t = i / 24;
       const px = wx + t * ww;
-      const py = wy + Math.sin(t * Math.PI * 3.5 - run.tideWaveOffset) * 6.5;
+      const py = wy + Math.sin(t * Math.PI * 3.5 - run.tideWaveOffset) * 5.5;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -2012,9 +2428,9 @@
       const alpha = Math.sin(travel * Math.PI);
       ctx.globalAlpha = 0.25 + alpha * 0.75;
       ctx.beginPath();
-      ctx.moveTo(ax - dir * 5, wy - 6);
+      ctx.moveTo(ax - dir * 5, wy - 5.5);
       ctx.lineTo(ax + dir * 2, wy);
-      ctx.lineTo(ax - dir * 5, wy + 6);
+      ctx.lineTo(ax - dir * 5, wy + 5.5);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -2026,12 +2442,12 @@
     ctx.fillText(
       isWarning ? `FLIP ${run.tideTimer.toFixed(1)}s!` : `${run.tideTimer.toFixed(1)}s`,
       bx + bw - 20,
-      by + 26
+      by + 22
     );
 
     // Bottom countdown bar before next tide flip
     const barX = bx + 20;
-    const barY = by + bh - 17;
+    const barY = by + bh - 15;
     const barW = bw - 40;
     const barH = 8;
     roundRectPath(ctx, barX, barY, barW, barH, 4);
@@ -2216,6 +2632,7 @@
       radius: 12,
       onClick: () => {
         Sound.uiClick();
+        returnState = STATES.MENU;
         setState(STATES.HOW_TO_PLAY);
       }
     });
@@ -2412,13 +2829,14 @@
       y: py + ph - 74,
       w: 168,
       h: 48,
-      label: "BACK",
+      label: returnState === STATES.PLAY ? "RESUME" : "BACK",
       variant: "ghost",
       fontSize: 16,
       radius: 12,
       onClick: () => {
         Sound.uiClick();
-        setState(STATES.MENU);
+        setState(returnState === STATES.PLAY ? STATES.PLAY : STATES.MENU);
+        returnState = STATES.MENU;
       }
     });
 
@@ -3006,6 +3424,9 @@
     }
 
     drawObservatoryBackground();
+    if (state === STATES.PLAY) {
+      drawEnergyLinks();
+    }
     drawTachometer(state === STATES.PLAY);
 
     if (state === STATES.PLAY) {
@@ -3022,12 +3443,14 @@
 
     ctx.restore();
 
-    canvas.style.cursor =
-      pointer.hoveredId || (state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y))
-        ? "pointer"
-        : state === STATES.PLAY
-        ? "crosshair"
-        : "default";
+    const overDial =
+      state === STATES.PLAY &&
+      (flywheel.containsPoint(pointer.x, pointer.y) || partnerFlywheel.containsPoint(pointer.x, pointer.y));
+    canvas.style.cursor = pointer.hoveredId || overDial
+      ? "pointer"
+      : state === STATES.PLAY
+      ? "crosshair"
+      : "default";
   }
 
   /* ------------------------------------------------------------------
@@ -3078,9 +3501,13 @@
     }
 
     if (state === STATES.PLAY) {
-      // Clicking the Flywheel dial cools RPM smoothly without spending a seal
+      // Clicking either paired Flywheel dial cools it smoothly & slightly helps its partner
       if (flywheel.containsPoint(pos.x, pos.y)) {
-        coolFlywheel(CFG.FLYWHEEL.COOL_PER_CLICK);
+        coolFlywheel(flywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
+        return;
+      }
+      if (partnerFlywheel.containsPoint(pos.x, pos.y)) {
+        coolFlywheel(partnerFlywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
         return;
       }
       handlePlayClick();
@@ -3099,7 +3526,12 @@
     }
 
     if (key === "escape") {
-      if (state !== STATES.MENU) {
+      if (state === STATES.HOW_TO_PLAY && returnState === STATES.PLAY) {
+        e.preventDefault();
+        Sound.uiClick();
+        setState(STATES.PLAY);
+        returnState = STATES.MENU;
+      } else if (state !== STATES.MENU) {
         e.preventDefault();
         Sound.uiClick();
         setState(STATES.MENU);
@@ -3154,12 +3586,17 @@
     getUnlockedLevel: () => progress.unlockedLevel,
     isLevelUnlocked,
     getFlywheel: () => flywheel,
+    getPartnerFlywheel: () => partnerFlywheel,
+    getEnergyLink: () => ({ ...energyLink }),
     getRunSnapshot: () => ({
       state,
       level: currentLevelIndex + 1,
       targetScore: run.level.targetScore,
       flywheelRpm: flywheel.rpm,
+      partnerRpm: partnerFlywheel.rpm,
       flywheelZone: flywheel.getZone(),
+      linkStress: energyLink.stress,
+      linkFlowDir: energyLink.flowDir,
       tideState: run.tideState,
       tideDir: run.tideDir,
       tideSpeed: run.tideSpeed,

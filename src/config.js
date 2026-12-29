@@ -26,15 +26,15 @@
 
     DIAL: {
       CENTER_X: 640,
-      CENTER_Y: 364,
-      OUTER_RADIUS: 252,
-      RING_RADIUS: 214,
-      RING_WIDTH: 26,
-      SYNC_RADIUS: 174,
-      CORE_RADIUS: 128,
-      PENUMBRA_RADIUS: 292,
-      UMBRA_GLOW_RADIUS: 158,
-      TIMER_RADIUS: 238,
+      CENTER_Y: 418,
+      OUTER_RADIUS: 220,
+      RING_RADIUS: 186,
+      RING_WIDTH: 24,
+      SYNC_RADIUS: 150,
+      CORE_RADIUS: 110,
+      PENUMBRA_RADIUS: 256,
+      UMBRA_GLOW_RADIUS: 138,
+      TIMER_RADIUS: 207,
       MINOR_TICKS: 72,
       MAJOR_TICKS: 12,
       MAX_RPM: 12000
@@ -42,14 +42,20 @@
 
     FLYWHEEL: {
       CENTER_X: 177,
-      CENTER_Y: 356,
+      CENTER_Y: 284,
+      PARTNER_X: 1103,
+      PARTNER_Y: 284,
       RADIUS: 96,
       MIN_RPM: 0,
       MAX_RPM: 100,
       WARNING_RPM: 60,
       REDLINE_RPM: 85,
       START_RPM: 42,
+      PARTNER_START_RPM: 36,
       COOL_PER_CLICK: 14,
+      PARTNER_COOL_SHARE: 0.35, // calming one dial slightly helps its partner too
+      HEAT_TRANSFER_THRESHOLD: 55, // when a dial gets hot, push heat to partner
+      HEAT_TRANSFER_RATE: 0.22, // heat/sec fraction pushed to cooler partner
       COOL_DAMPING: 6.5,
       BASE_SPIN_RATE: 4.5,
       SPIN_RATE_STEP: 0.9
