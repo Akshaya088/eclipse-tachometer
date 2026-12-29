@@ -524,13 +524,14 @@
       }
     }
 
-    draw(targetCtx, timeSec) {
+    draw(targetCtx, timeSec, shadowCoverage = 0) {
       const cx = this.x;
       const cy = this.y;
       const r = this.radius;
       const zone = this.getZone();
       const pulse = 0.5 + 0.5 * Math.sin(timeSec * 8.5);
       const isRedline = zone === "REDLINE";
+      const labelAlpha = clamp(1 - shadowCoverage * 0.48, 0.45, 1);
 
       targetCtx.save();
 
@@ -654,8 +655,10 @@
         targetCtx.stroke();
 
         if (isMajor) {
+          targetCtx.globalAlpha = labelAlpha;
           targetCtx.fillStyle = v >= this.redlineRpm ? "#ff8899" : v === 60 ? C.goldBright : C.textSoft;
           targetCtx.fillText(String(v), cx + cos * (arcR - 25), cy + sin * (arcR - 25));
+          targetCtx.globalAlpha = 1;
         }
       }
 
@@ -689,14 +692,31 @@
       targetCtx.font = `700 11px ${CFG.FONTS.mono}`;
       targetCtx.fillText(String(Math.round(this.displayRpm)), cx, cy + 0.5);
 
-      // 6. Bottom Numeric RPM & Zone Readout inside open sweep bottom
+      // 6. Bottom Numeric RPM & Zone Readout inside open sweep bottom (slightly dimmed in shadow)
+      targetCtx.globalAlpha = labelAlpha;
       targetCtx.fillStyle = isRedline ? "#ff8899" : zone === "WARNING" ? C.goldBright : C.emerald;
       targetCtx.font = `700 12px ${CFG.FONTS.display}`;
       targetCtx.fillText(isRedline ? "REDLINE!" : zone, cx, cy + 44);
 
       targetCtx.fillStyle = C.textMuted;
       targetCtx.font = `700 10px ${CFG.FONTS.mono}`;
-      targetCtx.fillText(zone === "SAFE" ? "SAFE +10 PTS" : `RL ${this.redlineRpm} • CLICK/1-4`, cx, cy + 62);
+      targetCtx.fillText(
+        shadowCoverage > 0.25 ? "2x SHADOW!" : zone === "SAFE" ? "SAFE +10 PTS" : `RL ${this.redlineRpm} • CLICK/1-4`,
+        cx,
+        cy + 62
+      );
+      targetCtx.globalAlpha = 1;
+
+      // Always keep the luminous outer rim visible even inside the eclipse shadow
+      if (shadowCoverage > 0.1) {
+        targetCtx.strokeStyle = isRedline
+          ? `rgba(255, 114, 133, ${0.65 + pulse * 0.35})`
+          : `rgba(255, 235, 176, ${0.52 + shadowCoverage * 0.36})`;
+        targetCtx.lineWidth = 2.6;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r + 6, 0, TAU);
+        targetCtx.stroke();
+      }
 
       targetCtx.restore();
     }
@@ -809,6 +829,20 @@
     energyLink.calmPulse = 1.0;
     energyLink.calmDir = target === flywheel ? 1 : -1;
 
+    const inShadow = run.shadowEnabled && getShadowCoverage(target.x) > 0.25;
+    if (inShadow) {
+      const shadowCoolBonus = CFG.SCORING.SAFE_ZONE_SCORE * 2; // 2x shadow bonus (+20)
+      run.score += shadowCoolBonus;
+      run.shadowBonuses += 1;
+      spawnFloater(
+        target.x,
+        target.y - target.radius - 10,
+        `+${shadowCoolBonus}`,
+        "2x SHADOW!",
+        C.goldBright
+      );
+    }
+
     Sound.coolVent();
     spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
     spawnFloater(partner.x, partner.y - partner.radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
@@ -884,6 +918,14 @@
       tidePull: -level.tideSpeed,
       tideWaveOffset: 0,
       tideFlipFlash: 0,
+
+      // Sweeping translucent eclipse shadow across the canvas (speed from src/config.js)
+      shadowEnabled: level.shadowsEnabled !== false && (level.shadowSpeed || 0) > 0,
+      shadowX: -160,
+      shadowDir: 1,
+      shadowSpeed: level.shadowSpeed || 0,
+      shadowWidth: level.shadowWidth || 230,
+      shadowBonuses: 0,
 
       // Penumbra shadow sweep bonus arc (generous width for easy bonus timing)
       penumbraAngle: normalizeAngle(Math.PI * 0.35),
@@ -1069,9 +1111,11 @@
     const hitX = D.CENTER_X + Math.cos(run.needleAngle) * D.RING_RADIUS;
     const hitY = D.CENTER_Y + Math.sin(run.needleAngle) * D.RING_RADIUS;
 
-    // Check if timed inside the sweeping penumbra shadow arc for bonus points (disabled when shadowsEnabled === false)
+    // Check if timed inside the sweeping eclipse shadow or penumbra arc for 2x BONUS
     const shadowsOn = run.level.shadowsEnabled !== false;
+    const inShadow = shadowsOn && getShadowCoverage(D.CENTER_X) > 0.25;
     const inPenumbra = shadowsOn && Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5 + pad * 0.6;
+    const shadowMult = inShadow ? 2 : 1;
     const penumbraBonus = inPenumbra ? CFG.SCORING.PENUMBRA_BONUS : 0;
 
     let inRedline = false;
@@ -1090,22 +1134,23 @@
       run.shotHistory.push("P");
 
       const mult = Math.min(1 + (run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-      const pts = Math.round(CFG.SCORING.PERFECT_BASE * mult) + penumbraBonus;
+      const pts = (Math.round(CFG.SCORING.PERFECT_BASE * mult) + penumbraBonus) * shadowMult;
       run.score += pts;
       if (inPenumbra) run.penumbraBonuses += 1;
+      if (inShadow) run.shadowBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_PERFECT;
       shakeMag = 6.5;
-      triggerFlash(C.goldBright, inPenumbra ? 0.26 : 0.2);
+      triggerFlash(C.goldBright, inShadow || inPenumbra ? 0.28 : 0.2);
       Sound.lockPerfect(run.combo);
-      spawnArcSparks(run.needleAngle, C.goldBright, inPenumbra ? 30 : 24);
+      spawnArcSparks(run.needleAngle, C.goldBright, inShadow || inPenumbra ? 32 : 24);
       spawnArcSparks(run.needleAngle, C.white, 10);
       spawnShockwave(D.RING_RADIUS - 10, D.PENUMBRA_RADIUS + 42, C.goldBright, 4.5, 0.48);
       spawnShockwave(D.CORE_RADIUS, D.UMBRA_GLOW_RADIUS + 34, C.white, 2.5, 0.34);
       spawnFloater(
         hitX,
         hitY - 12,
-        inPenumbra ? "PERFECT • PENUMBRA!" : "PERFECT",
+        inShadow ? "2x SHADOW PERFECT!" : inPenumbra ? "PERFECT • PENUMBRA!" : "PERFECT",
         `+${pts}`,
         C.goldBright
       );
@@ -1119,22 +1164,23 @@
       run.shotHistory.push("G");
 
       const mult = Math.min(1 + (run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-      const pts = Math.round(CFG.SCORING.GOOD_BASE * mult) + penumbraBonus;
+      const pts = (Math.round(CFG.SCORING.GOOD_BASE * mult) + penumbraBonus) * shadowMult;
       run.score += pts;
       if (inPenumbra) run.penumbraBonuses += 1;
+      if (inShadow) run.shadowBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_GOOD;
       shakeMag = 3;
-      triggerFlash(inPenumbra ? C.goldBright : C.white, 0.14);
+      triggerFlash(inShadow || inPenumbra ? C.goldBright : C.white, 0.14);
       Sound.lockGood(run.combo);
-      spawnArcSparks(run.needleAngle, inPenumbra ? C.goldBright : C.white, 18);
-      spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, inPenumbra ? C.goldBright : C.white, 3, 0.36);
+      spawnArcSparks(run.needleAngle, inShadow || inPenumbra ? C.goldBright : C.white, 18);
+      spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, inShadow || inPenumbra ? C.goldBright : C.white, 3, 0.36);
       spawnFloater(
         hitX,
         hitY - 10,
-        inPenumbra ? "PENUMBRA BONUS!" : "LOCKED",
+        inShadow ? "2x SHADOW BONUS!" : inPenumbra ? "PENUMBRA BONUS!" : "LOCKED",
         `+${pts}`,
-        inPenumbra ? C.goldBright : C.white
+        inShadow || inPenumbra ? C.goldBright : C.white
       );
 
       advanceAfterHit();
@@ -1311,8 +1357,20 @@
     const angularDelta = (run.direction * run.instantSpeed + run.tidePull) * dt;
     run.needleAngle = normalizeAngle(run.needleAngle + angularDelta);
 
-    // Orbiting Penumbra shadow sweep bonus band
+    // Orbiting Penumbra shadow sweep bonus band & full-canvas eclipse shadow sweep
     run.penumbraAngle = normalizeAngle(run.penumbraAngle + run.penumbraSpeed * dt);
+    if (run.shadowEnabled && run.shadowSpeed > 0) {
+      run.shadowX += run.shadowDir * run.shadowSpeed * dt;
+      const minX = -run.shadowWidth * 0.65;
+      const maxX = W + run.shadowWidth * 0.65;
+      if (run.shadowX > maxX) {
+        run.shadowX = maxX;
+        run.shadowDir = -1;
+      } else if (run.shadowX < minX) {
+        run.shadowX = minX;
+        run.shadowDir = 1;
+      }
+    }
 
     // Update paired flywheels (0–100 RPM, redline at 85)
     flywheel.hovered = state === STATES.PLAY && flywheel.containsPoint(pointer.x, pointer.y);
@@ -1438,6 +1496,64 @@
     for (const rl of run.redlines) {
       rl.angle = normalizeAngle(rl.angle + rl.speed * dt);
     }
+  }
+
+  /* ------------------------------------------------------------------
+   * Sweeping Translucent Eclipse Shadow Helpers (speed per level in config.js)
+   * ------------------------------------------------------------------ */
+  function getShadowCoverage(x) {
+    if (!run.shadowEnabled || state !== STATES.PLAY) return 0;
+    const half = run.shadowWidth * 0.5;
+    const dist = Math.abs(x - run.shadowX);
+    if (dist >= half) return 0;
+    // Smooth cosine feather from 1.0 at shadow center to 0.0 at edge
+    return 0.5 * (1 + Math.cos((dist / half) * Math.PI));
+  }
+
+  function drawSweepingEclipseShadow() {
+    if (!run.shadowEnabled || state !== STATES.PLAY) return;
+    const half = run.shadowWidth * 0.5;
+    const x0 = run.shadowX - half;
+    const x1 = run.shadowX + half;
+
+    ctx.save();
+    // Soft feathered dark-indigo translucent shadow band
+    const grad = ctx.createLinearGradient(x0, 0, x1, 0);
+    grad.addColorStop(0, "rgba(4, 7, 18, 0)");
+    grad.addColorStop(0.22, "rgba(4, 7, 18, 0.34)");
+    grad.addColorStop(0.5, "rgba(2, 4, 12, 0.52)");
+    grad.addColorStop(0.78, "rgba(4, 7, 18, 0.34)");
+    grad.addColorStop(1, "rgba(4, 7, 18, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, 0, run.shadowWidth, H);
+
+    // Delicate glowing golden edge filaments so players can easily time the 2x shadow window
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0 + half * 0.22, 80);
+    ctx.lineTo(x0 + half * 0.22, H);
+    ctx.moveTo(x1 - half * 0.22, 80);
+    ctx.lineTo(x1 - half * 0.22, H);
+    ctx.stroke();
+
+    // Subtle "2x SHADOW" badge gliding near the bottom edge of the shadow band
+    if (run.shadowX > 120 && run.shadowX < W - 120) {
+      const bx = run.shadowX;
+      const by = H - 24;
+      roundRectPath(ctx, bx - 52, by - 11, 104, 22, 11);
+      ctx.fillStyle = "rgba(10, 15, 29, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(242, 193, 78, 0.55)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = C.goldBright;
+      ctx.font = `700 10px ${CFG.FONTS.mono}`;
+      ctx.fillText("2x SHADOW", bx, by + 0.5);
+    }
+    ctx.restore();
   }
 
   /* ------------------------------------------------------------------
@@ -1758,8 +1874,11 @@
 
       if (isMajor) {
         const label = i / (D.MINOR_TICKS / D.MAJOR_TICKS);
+        const dialShadow = isPlayMode ? getShadowCoverage(cx) : 0;
+        ctx.globalAlpha = clamp(1 - dialShadow * 0.48, 0.45, 1);
         ctx.fillStyle = "rgba(248, 250, 252, 0.72)";
         ctx.fillText(String(label), cx + cos * (D.RING_RADIUS - 34), cy + sin * (D.RING_RADIUS - 34));
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -2416,12 +2535,6 @@
       return;
     }
 
-    // --- CLEAN TOP HUD BAR (away from both dials) ---
-    drawTopHUDBar();
-
-    // --- TOP CENTER (just under HUD bar): Tide Banner ---
-    drawTideBanner();
-
     // --- LEFT: Paired Flywheel A Panel (RPM 0–100, Redline 85) ---
     drawGlassPanel(
       28,
@@ -2443,7 +2556,7 @@
     ctx.fillText("RL 85", 306, 127);
     ctx.textAlign = "left";
 
-    flywheel.draw(ctx, elapsedTime);
+    flywheel.draw(ctx, elapsedTime, getShadowCoverage(flywheel.x));
 
     // --- RIGHT: Paired Flywheel B Panel (RPM 0–100, Redline 85) ---
     drawGlassPanel(
@@ -2466,7 +2579,7 @@
     ctx.fillText("RL 85", W - 48, 127);
     ctx.textAlign = "left";
 
-    partnerFlywheel.draw(ctx, elapsedTime);
+    partnerFlywheel.draw(ctx, elapsedTime, getShadowCoverage(partnerFlywheel.x));
 
     // --- BOTTOM LEFT: RPM Telemetry & Lock History ---
     drawGlassPanel(28, 448, 298, 182, C.panelBorderWhite, 18);
@@ -3687,6 +3800,24 @@
         drawTachometer(true);
       }
       drawPlayHUD();
+      // Sweep translucent eclipse shadow softly over the dials (under Top HUD Bar & Tide Banner)
+      drawSweepingEclipseShadow();
+      // Re-draw glowing outer rims on top so fairness & readability stay 100% crisp
+      if (!isCenteredPairMode() && run.shadowEnabled) {
+        const cov = getShadowCoverage(D.CENTER_X);
+        if (cov > 0.08) {
+          ctx.strokeStyle = `rgba(255, 235, 176, ${0.46 + cov * 0.42})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(D.CENTER_X, D.CENTER_Y, D.OUTER_RADIUS, 0, TAU);
+          ctx.stroke();
+        }
+      }
+      // Draw Top HUD Bar & Tide Banner cleanly above the shadow (no duplicate buttons)
+      if (!isCenteredPairMode()) {
+        drawTopHUDBar();
+        drawTideBanner();
+      }
     } else {
       drawTachometer(false);
     }
@@ -3859,6 +3990,13 @@
     getFlywheel: () => flywheel,
     getPartnerFlywheel: () => partnerFlywheel,
     getEnergyLink: () => ({ ...energyLink, sparkCount: linkSparks.length }),
+    getShadowState: () => ({
+      enabled: run.shadowEnabled,
+      x: run.shadowX,
+      speed: run.shadowSpeed,
+      width: run.shadowWidth,
+      centerCoverage: getShadowCoverage(D.CENTER_X)
+    }),
     getRunSnapshot: () => ({
       state,
       level: currentLevelIndex + 1,
@@ -3868,6 +4006,10 @@
       flywheelZone: flywheel.getZone(),
       linkStress: energyLink.stress,
       linkFlowDir: energyLink.flowDir,
+      shadowEnabled: run.shadowEnabled,
+      shadowSpeed: run.shadowSpeed,
+      shadowX: run.shadowX,
+      shadowBonuses: run.shadowBonuses,
       tideState: run.tideState,
       tideDir: run.tideDir,
       tideSpeed: run.tideSpeed,

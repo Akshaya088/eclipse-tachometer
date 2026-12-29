@@ -154,7 +154,9 @@
         redlineArc: 0,
         redlineSpeed: 0,
         tideSpeed: 0.08,           // slow gentle tide
-        tideFlipInterval: 14.0
+        tideFlipInterval: 14.0,
+        shadowSpeed: 0,            // no sweeping shadow on Level 1
+        shadowWidth: 220
       },
       {
         id: 2,
@@ -181,7 +183,9 @@
         redlineArc: 0,
         redlineSpeed: 0,
         tideSpeed: 0.26,
-        tideFlipInterval: 8.0
+        tideFlipInterval: 8.0,
+        shadowSpeed: 95,
+        shadowWidth: 220
       },
       {
         id: 3,
@@ -208,7 +212,9 @@
         redlineArc: 0.28,
         redlineSpeed: -0.45,
         tideSpeed: 0.34,
-        tideFlipInterval: 7.2
+        tideFlipInterval: 7.2,
+        shadowSpeed: 135,
+        shadowWidth: 235
       },
       {
         id: 4,
@@ -235,7 +241,9 @@
         redlineArc: 0.30,
         redlineSpeed: 0.62,
         tideSpeed: 0.44,
-        tideFlipInterval: 6.4
+        tideFlipInterval: 6.4,
+        shadowSpeed: 180,
+        shadowWidth: 245
       },
       {
         id: 5,
@@ -262,7 +270,9 @@
         redlineArc: 0.24,
         redlineSpeed: -0.78,
         tideSpeed: 0.56,
-        tideFlipInterval: 5.6
+        tideFlipInterval: 5.6,
+        shadowSpeed: 230,
+        shadowWidth: 260
       }
     ]
   };
