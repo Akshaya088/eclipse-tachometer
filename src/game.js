@@ -726,8 +726,31 @@
     flowDir: 0,      // +1 A->B, -1 B->A, 0 balanced
     heatTransfer: 0, // current heat flow rate pushed to partner
     calmPulse: 0,    // brief emerald pulse when calming shares relief
-    calmDir: 0       // +1 A->B, -1 B->A
+    calmDir: 0,      // +1 A->B, -1 B->A
+    sparkTimer: 0
   };
+
+  let linkSparks = [];
+
+  function getLinkGeometry() {
+    const ax = flywheel.x + flywheel.radius + 10;
+    const ay = flywheel.y;
+    const bx = partnerFlywheel.x - partnerFlywheel.radius - 10;
+    const by = partnerFlywheel.y;
+    const conduits = [
+      { sy: ay - 26, c1x: 430, c1y: 170, c2x: 850, c2y: 170, ey: by - 26 },
+      { sy: ay + 26, c1x: 430, c1y: 446, c2x: 850, c2y: 446, ey: by + 26 }
+    ];
+    return { ax, ay, bx, by, conduits };
+  }
+
+  function sampleConduit(ax, bx, c, t) {
+    const omt = 1 - t;
+    return {
+      x: omt * omt * omt * ax + 3 * omt * omt * t * c.c1x + 3 * omt * t * t * c.c2x + t * t * t * bx,
+      y: omt * omt * omt * c.sy + 3 * omt * omt * t * c.c1y + 3 * omt * t * t * c.c2y + t * t * t * c.ey
+    };
+  }
 
   function coolFlywheel(target = flywheel, amount = CFG.FLYWHEEL.COOL_PER_CLICK) {
     // Support legacy coolFlywheel(amount) signature if called with a number
@@ -887,6 +910,8 @@
     energyLink.flowDir = 0;
     energyLink.heatTransfer = 0;
     energyLink.calmPulse = 0;
+    energyLink.sparkTimer = 0;
+    linkSparks = [];
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -1269,6 +1294,47 @@
     energyLink.flowDir = flowDir;
     energyLink.heatTransfer = heatFlow;
     if (energyLink.calmPulse > 0) energyLink.calmPulse = Math.max(0, energyLink.calmPulse - dt * 2.2);
+
+    // Emit tiny crackle spark dots along the energy conduits when nearing redline
+    const sparkThreshold = 0.58; // ~70+ RPM (ramps intensely into 85+ redline)
+    if (energyLink.stress >= sparkThreshold) {
+      const intensity = clamp((energyLink.stress - sparkThreshold) / (1 - sparkThreshold), 0, 1);
+      const spawnInterval = lerp(0.11, 0.025, intensity);
+      energyLink.sparkTimer += dt;
+      if (energyLink.sparkTimer >= spawnInterval && linkSparks.length < 48) {
+        energyLink.sparkTimer = 0;
+        const geo = getLinkGeometry();
+        const c = geo.conduits[Math.random() < 0.5 ? 0 : 1];
+        const pt = sampleConduit(geo.ax, geo.bx, c, 0.08 + Math.random() * 0.84);
+        const angle = Math.random() * TAU;
+        const speed = 18 + Math.random() * (42 + intensity * 46);
+        const life = 0.22 + Math.random() * 0.34;
+        const colorPick = Math.random();
+        linkSparks.push({
+          x: pt.x + (Math.random() - 0.5) * 6,
+          y: pt.y + (Math.random() - 0.5) * 6,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 12,
+          r: 1.0 + Math.random() * (1.2 + intensity * 0.7),
+          life,
+          maxLife: life,
+          color: colorPick > 0.72 ? "#fff4cc" : colorPick > 0.34 ? C.amber : "#ff5a72"
+        });
+      }
+    } else {
+      energyLink.sparkTimer = 0;
+    }
+
+    // Update active link spark dots
+    for (let i = linkSparks.length - 1; i >= 0; i--) {
+      const sp = linkSparks[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.94;
+      sp.vy *= 0.94;
+      sp.life -= dt;
+      if (sp.life <= 0) linkSparks.splice(i, 1);
+    }
 
     // Award +10 score periodically while BOTH dials stay safe (or primary safe)
     if (flywheel.getZone() === "SAFE" && partnerFlywheel.getZone() === "SAFE") {
@@ -2077,16 +2143,7 @@
     const glowColor = `rgba(${r}, ${g}, ${b}, ${0.18 + s * 0.24 + pulse * 0.08})`;
     const midGlow = `rgba(${r}, ${g}, ${b}, ${0.34 + s * 0.34 + pulse * 0.1})`;
 
-    const ax = flywheel.x + flywheel.radius + 10;
-    const ay = flywheel.y;
-    const bx = partnerFlywheel.x - partnerFlywheel.radius - 10;
-    const by = partnerFlywheel.y;
-
-    // Upper and lower luminous energy conduits arching around the central dial
-    const conduits = [
-      { sy: ay - 26, c1x: 430, c1y: 170, c2x: 850, c2y: 170, ey: by - 26 },
-      { sy: ay + 26, c1x: 430, c1y: 446, c2x: 850, c2y: 446, ey: by + 26 }
-    ];
+    const { ax, ay, bx, by, conduits } = getLinkGeometry();
 
     ctx.save();
     ctx.lineCap = "round";
@@ -2127,9 +2184,9 @@
         if (activeDir < 0) t = 1 - t;
         else if (activeDir === 0 && idx === 1) t = 1 - t;
 
-        const omt = 1 - t;
-        const nx = omt * omt * omt * ax + 3 * omt * omt * t * c.c1x + 3 * omt * t * t * c.c2x + t * t * t * bx;
-        const ny = omt * omt * omt * c.sy + 3 * omt * omt * t * c.c1y + 3 * omt * t * t * c.c2y + t * t * t * c.ey;
+        const pt = sampleConduit(ax, bx, c, t);
+        const nx = pt.x;
+        const ny = pt.y;
 
         ctx.fillStyle = glowColor;
         ctx.beginPath();
@@ -2153,6 +2210,20 @@
       ctx.beginPath();
       ctx.arc(px, py, 3.5, 0, TAU);
       ctx.fill();
+    }
+
+    // Tiny crackle spark dots when link nears redline
+    if (linkSparks.length > 0) {
+      for (let i = 0; i < linkSparks.length; i++) {
+        const sp = linkSparks[i];
+        const a = clamp(sp.life / sp.maxLife, 0, 1);
+        ctx.globalAlpha = a * 0.95;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.r * (0.5 + 0.5 * a), 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
 
     ctx.restore();
@@ -3587,7 +3658,7 @@
     isLevelUnlocked,
     getFlywheel: () => flywheel,
     getPartnerFlywheel: () => partnerFlywheel,
-    getEnergyLink: () => ({ ...energyLink }),
+    getEnergyLink: () => ({ ...energyLink, sparkCount: linkSparks.length }),
     getRunSnapshot: () => ({
       state,
       level: currentLevelIndex + 1,
