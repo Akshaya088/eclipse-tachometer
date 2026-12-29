@@ -464,6 +464,21 @@
 
       targetCtx.save();
 
+      // Hover outer highlight ring (clear crisp visual affordance on mouse hover)
+      if (this.hovered) {
+        targetCtx.strokeStyle = "rgba(255, 235, 176, 0.32)";
+        targetCtx.lineWidth = 6;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r + 14, 0, TAU);
+        targetCtx.stroke();
+
+        targetCtx.strokeStyle = C.goldBright;
+        targetCtx.lineWidth = 2.4;
+        targetCtx.beginPath();
+        targetCtx.arc(cx, cy, r + 12, 0, TAU);
+        targetCtx.stroke();
+      }
+
       // 1. Subtle housing ring & redline/hover glow
       targetCtx.fillStyle = "rgba(6, 10, 20, 0.88)";
       targetCtx.beginPath();
@@ -647,6 +662,29 @@
         targetCtx.stroke();
       }
 
+      // Bold 1-4 number badge anchored directly on each dial rim
+      const badgeNum = this.badgeNumber || 1;
+      const bx = cx - r * 0.72;
+      const by = cy - r * 0.72;
+      const br = 15;
+      targetCtx.fillStyle = this.coolPulse > 0.35 || this.hovered ? C.goldBright : C.gold;
+      targetCtx.beginPath();
+      targetCtx.arc(bx, by, br, 0, TAU);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "#0b0f1c";
+      targetCtx.lineWidth = 2.4;
+      targetCtx.stroke();
+      targetCtx.strokeStyle = C.white;
+      targetCtx.lineWidth = 1.1;
+      targetCtx.beginPath();
+      targetCtx.arc(bx, by, br + 1.5, 0, TAU);
+      targetCtx.stroke();
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.fillStyle = "#110d05";
+      targetCtx.font = `800 15px ${CFG.FONTS.display}`;
+      targetCtx.fillText(String(badgeNum), bx, by + 0.5);
+
       targetCtx.restore();
     }
   }
@@ -738,91 +776,108 @@
       flywheel.x = 374;
       flywheel.y = 274;
       flywheel.radius = 78;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 218, y: 164, w: 312, h: 206 };
 
       partnerFlywheel.x = 906;
       partnerFlywheel.y = 274;
       partnerFlywheel.radius = 78;
+      partnerFlywheel.badgeNumber = 2;
       partnerFlywheel.panelBounds = { x: 750, y: 164, w: 312, h: 206 };
 
       thirdFlywheel.x = 374;
       thirdFlywheel.y = 494;
       thirdFlywheel.radius = 78;
+      thirdFlywheel.badgeNumber = 3;
       thirdFlywheel.panelBounds = { x: 218, y: 384, w: 312, h: 206 };
 
       fourthFlywheel.x = 906;
       fourthFlywheel.y = 494;
       fourthFlywheel.radius = 78;
+      fourthFlywheel.badgeNumber = 4;
       fourthFlywheel.panelBounds = { x: 750, y: 384, w: 312, h: 206 };
     } else if (level && level.quadMode) {
       // Level 4: 4 coupled dials arranged cleanly on Upper & Lower rows (2x2 grid)
       flywheel.x = 416;
       flywheel.y = 276;
       flywheel.radius = 78;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 258, y: 164, w: 316, h: 208 };
 
       partnerFlywheel.x = 864;
       partnerFlywheel.y = 276;
       partnerFlywheel.radius = 78;
+      partnerFlywheel.badgeNumber = 2;
       partnerFlywheel.panelBounds = { x: 706, y: 164, w: 316, h: 208 };
 
       thirdFlywheel.x = 416;
       thirdFlywheel.y = 496;
       thirdFlywheel.radius = 78;
+      thirdFlywheel.badgeNumber = 3;
       thirdFlywheel.panelBounds = { x: 258, y: 384, w: 316, h: 208 };
 
       fourthFlywheel.x = 864;
       fourthFlywheel.y = 496;
       fourthFlywheel.radius = 78;
+      fourthFlywheel.badgeNumber = 4;
       fourthFlywheel.panelBounds = { x: 706, y: 384, w: 316, h: 208 };
     } else if (level && level.triangleMode) {
       // Level 3: 3 coupled dials arranged in a clean triangle (zero overlap)
       flywheel.x = 640;
       flywheel.y = 276;
       flywheel.radius = 84;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 496, y: 164, w: 288, h: 212 };
 
       partnerFlywheel.x = 346;
       partnerFlywheel.y = 474;
       partnerFlywheel.radius = 84;
+      partnerFlywheel.badgeNumber = 2;
       partnerFlywheel.panelBounds = { x: 202, y: 364, w: 288, h: 214 };
 
       thirdFlywheel.x = 934;
       thirdFlywheel.y = 474;
       thirdFlywheel.radius = 84;
+      thirdFlywheel.badgeNumber = 3;
       thirdFlywheel.panelBounds = { x: 790, y: 364, w: 288, h: 214 };
     } else if (level && level.centeredPairMode) {
       // Level 1: 2 big coupled dials framed cleanly right in the center
       flywheel.x = 416;
       flywheel.y = 398;
       flywheel.radius = 124;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 256, y: 214, w: 320, h: 356 };
 
       partnerFlywheel.x = W - 416;
       partnerFlywheel.y = 398;
       partnerFlywheel.radius = 124;
+      partnerFlywheel.badgeNumber = 2;
       partnerFlywheel.panelBounds = { x: W - 576, y: 214, w: 320, h: 356 };
     } else if (level && level.splitLaneMode) {
       // Level 2: Dials on split Left and Right lanes
       flywheel.x = 248;
       flywheel.y = 392;
       flywheel.radius = 118;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 68, y: 196, w: 360, h: 382 };
 
       partnerFlywheel.x = W - 248;
       partnerFlywheel.y = 392;
       partnerFlywheel.radius = 118;
+      partnerFlywheel.badgeNumber = 3;
       partnerFlywheel.panelBounds = { x: W - 428, y: 196, w: 360, h: 382 };
     } else {
-      // Levels 4–5: symmetrical side flywheels flanking the central eclipse dial
+      // Symmetrical side flywheels flanking the central eclipse dial
       flywheel.x = CFG.FLYWHEEL.CENTER_X;
       flywheel.y = CFG.FLYWHEEL.CENTER_Y;
       flywheel.radius = CFG.FLYWHEEL.RADIUS;
+      flywheel.badgeNumber = 1;
       flywheel.panelBounds = { x: 28, y: 108, w: 298, h: 320 };
 
       partnerFlywheel.x = CFG.FLYWHEEL.PARTNER_X;
       partnerFlywheel.y = CFG.FLYWHEEL.PARTNER_Y;
       partnerFlywheel.radius = CFG.FLYWHEEL.RADIUS;
+      partnerFlywheel.badgeNumber = 3;
       partnerFlywheel.panelBounds = { x: W - 326, y: 108, w: 298, h: 320 };
     }
   }
@@ -946,7 +1001,9 @@
   let flashAlpha = 0;
   let totalityFlare = 0;
 
-  const pointer = { x: W / 2, y: H / 2, hoveredId: null };
+  const pointer = { x: W / 2, y: H / 2, hoveredId: null, down: false };
+  let heldDial = null; // supports hold-to-cool mouse input
+  const heldKeys = new Set(); // supports hold-to-cool for keys 1-4
   let buttons = [];
 
   let run = createEmptyRun(CFG.LEVELS[0]);
@@ -1032,6 +1089,11 @@
       maxSafeStreak: 0,
       goldenSparklesActive: false,
       sparkleTimer: 0,
+
+      // Quick 3-2-1 start countdown for every level
+      countdown: 3.0,
+      lastCountdownInt: 3,
+      goFlash: 0,
 
       // Visual flash for keys 1-4 cool/align nodes
       keyFlash: [0, 0, 0, 0],
@@ -1121,6 +1183,9 @@
     shakeMag = 0;
     flashAlpha = 0;
     totalityFlare = 0;
+    heldDial = null;
+    heldKeys.clear();
+    pointer.down = false;
     setState(STATES.PLAY);
     return true;
   }
@@ -1461,6 +1526,56 @@
     if (hitstop > 0) {
       hitstop = Math.max(0, hitstop - dt);
       return;
+    }
+
+    // Quick 3-2-1 start countdown (freezes level timers & heat rise until GO!)
+    if (run.countdown > 0) {
+      run.countdown = Math.max(0, run.countdown - dt);
+      const currInt = Math.ceil(run.countdown);
+      if (currInt > 0 && currInt !== run.lastCountdownInt) {
+        run.lastCountdownInt = currInt;
+        Sound.tick(currInt === 1 ? 1.25 : 1.0);
+        spawnShockwave(48, 128, C.goldBright, 3.5, 0.48, W / 2, H / 2);
+      } else if (run.countdown <= 0 && run.lastCountdownInt !== 0) {
+        run.lastCountdownInt = 0;
+        run.goFlash = 0.75;
+        Sound.scoreChime(true);
+        spawnShockwave(52, 220, C.emerald, 4.5, 0.55, W / 2, H / 2);
+      }
+      // Still allow hover ring feedback during countdown
+      for (const d of getActiveFlywheels()) {
+        d.hovered = d.containsPoint(pointer.x, pointer.y);
+      }
+      return;
+    }
+    if (run.goFlash > 0) run.goFlash = Math.max(0, run.goFlash - dt);
+
+    // Hold-to-cool input support (continuous smooth cooling while mouse or key 1-4 is held)
+    const holdCoolRate = 30; // RPM/sec
+    if (pointer.down && heldDial) {
+      heldDial.cool(holdCoolRate * dt);
+      if (Math.random() < dt * 10) {
+        spawnBurst(heldDial.x, heldDial.y, "#38e2ff", 1, 35, 95, 0.28);
+      }
+    }
+    if (heldKeys.size > 0) {
+      const dialsHeld = getActiveFlywheels();
+      for (const k of heldKeys) {
+        const idx = Number(k) - 1;
+        let target = null;
+        if (isQuadMode() || isFinaleMode()) target = dialsHeld[idx] || null;
+        else if (isTriangleMode()) target = idx < 3 ? dialsHeld[idx] : null;
+        else if (isSplitLaneMode()) target = idx === 0 ? flywheel : idx === 2 ? partnerFlywheel : null;
+        else if (isCenteredPairMode()) target = idx % 2 === 0 ? flywheel : partnerFlywheel;
+        else target = idx < 2 ? flywheel : partnerFlywheel;
+        if (target) {
+          target.cool(holdCoolRate * dt);
+          run.keyFlash[idx] = Math.max(run.keyFlash[idx], 0.45);
+          if (Math.random() < dt * 10) {
+            spawnBurst(target.x, target.y, "#38e2ff", 1, 35, 95, 0.28);
+          }
+        }
+      }
     }
 
     run.timeLeft = Math.max(0, run.timeLeft - dt);
@@ -4801,6 +4916,70 @@
     if (line.trim()) ctx.fillText(line.trim(), x, cy);
   }
 
+  function drawBottomLegend() {
+    const lw = 412;
+    const lh = 28;
+    const lx = 26;
+    const ly = H - lh - 12;
+    roundRectPath(ctx, lx, ly, lw, lh, 14);
+    ctx.fillStyle = "rgba(8, 12, 24, 0.88)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.34)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
+    ctx.fillStyle = C.goldBright;
+    ctx.fillText("[1-4] ALIGN   •   [R] RESTART   •   [M] MUTE", lx + lw / 2, ly + lh / 2 + 0.5);
+    ctx.restore();
+  }
+
+  function drawCountdownOverlay() {
+    if (state !== STATES.PLAY) return;
+    if (run.countdown <= 0 && run.goFlash <= 0) return;
+
+    const isGo = run.countdown <= 0;
+    const countVal = Math.max(1, Math.ceil(run.countdown));
+    const frac = isGo ? 1 - run.goFlash / 0.75 : 1 - (run.countdown - Math.floor(run.countdown));
+    const scale = isGo ? 1 + frac * 0.25 : 1.18 - frac * 0.22;
+    const alpha = isGo ? clamp(run.goFlash / 0.75, 0, 1) : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (!isGo) {
+      ctx.fillStyle = "rgba(4, 7, 15, 0.38)";
+      ctx.fillRect(0, 82, W, H - 82);
+    }
+
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 74, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = isGo ? C.emerald : C.goldBright;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isGo ? C.emerald : C.goldBright;
+    ctx.font = `800 ${isGo ? 42 : 68}px ${CFG.FONTS.display}`;
+    ctx.fillText(isGo ? "GO!" : String(countVal), 0, 3);
+
+    if (!isGo) {
+      ctx.fillStyle = C.white;
+      ctx.font = `700 13px ${CFG.FONTS.mono}`;
+      ctx.fillText("GET READY", 0, 102);
+    }
+
+    ctx.restore();
+  }
+
   function drawEffects() {
     // Rising soft red steam puffs when a dial hits redline
     for (const sp of steamPuffs) {
@@ -4889,14 +5068,16 @@
           ctx.stroke();
         }
       }
-      // Draw Top HUD Bar & Tide Banner cleanly above the shadow (exactly once, no duplicate buttons)
+      // Draw Top HUD Bar, Tide Banner & Bottom Legend cleanly above the shadow (no duplicate buttons)
       drawTopHUDBar();
       drawTideBanner();
+      drawBottomLegend();
     } else {
       drawTachometer(false);
     }
 
     drawEffects();
+    drawCountdownOverlay();
 
     if (state === STATES.MENU) drawMenuWindow();
     else if (state === STATES.HOW_TO_PLAY) drawHowToPlayWindow();
@@ -4950,6 +5131,8 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
+    pointer.down = true;
+    heldDial = null;
     canvas.focus({ preventScroll: true });
     const pos = toCanvasCoords(e.clientX, e.clientY);
     updateHover(pos.x, pos.y);
@@ -4964,21 +5147,26 @@
     }
 
     if (state === STATES.PLAY) {
-      // Clicking any active coupled Flywheel dial cools it smoothly & slightly helps its partners
+      // During 3-2-1 countdown, allow clicking only HUD buttons (checked above)
+      if (run.countdown > 0) return;
+      // Clicking or holding any active Flywheel dial cools it smoothly & slightly helps its partners
       for (const d of getActiveFlywheels()) {
         if (d.containsPoint(pos.x, pos.y)) {
+          heldDial = d;
           coolFlywheel(d, CFG.FLYWHEEL.COOL_PER_CLICK);
           return;
         }
       }
       if (isPairOnlyMode()) {
-        // Forgiving multi-dial mode (on Level 5 clicking the central core gently cools all 4)
         if (isFinaleMode()) {
           for (const d of getActiveFlywheels()) d.cool(9);
           energyLink.calmPulse = 1.0;
           Sound.coolVent();
-          spawnFloater(W / 2, 316, "-9 RPM ALL", "CORE VENT", C.emerald);
+          spawnBurst(W / 2, 382, "#38e2ff", 14, 55, 160, 0.42);
+          spawnShockwave(48, 128, "#38e2ff", 3, 0.42, W / 2, 382);
+          spawnFloater(W / 2, 316, "-9 RPM ALL", "CORE VENT", "#38e2ff");
         } else {
+          heldDial = flywheel;
           coolFlywheel(flywheel, 8);
         }
         return;
@@ -4987,8 +5175,24 @@
     }
   });
 
+  window.addEventListener("pointerup", () => {
+    pointer.down = false;
+    heldDial = null;
+  });
+
+  window.addEventListener("keyup", (e) => {
+    heldKeys.delete(e.key);
+  });
+
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
+
+    if (key === "m") {
+      e.preventDefault();
+      Sound.enabled = !Sound.enabled;
+      if (Sound.enabled) Sound.uiClick();
+      return;
+    }
 
     if (key === "r") {
       if (state === STATES.PLAY || state === STATES.WIN || state === STATES.LOSE) {
@@ -5015,6 +5219,10 @@
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       if (state === STATES.PLAY) {
         e.preventDefault();
+        if (run.countdown > 0) return;
+        const alreadyHeld = heldKeys.has(key);
+        heldKeys.add(key);
+        if (alreadyHeld) return; // hold-to-cool handles continuous cooling in update()
         const idx = Number(key) - 1;
         if (isQuadMode() || isFinaleMode()) {
           // Level 4 & Level 5: Keys 1, 2, 3, 4 control the 4 coupled dials directly
@@ -5084,6 +5292,11 @@
       if (Object.values(STATES).includes(s)) setState(s);
     },
     startLevel,
+    skipCountdown: () => {
+      run.countdown = 0;
+      run.lastCountdownInt = 0;
+      run.goFlash = 0;
+    },
     restart: restartCurrentLevel,
     getUnlockedLevel: () => progress.unlockedLevel,
     isLevelUnlocked,
@@ -5120,6 +5333,7 @@
       goldenSparklesActive: run.goldenSparklesActive,
       goldenSparkleCount: goldenSparkles.length,
       tideBurstActive: run.tideBurstActive > 0,
+      countdown: run.countdown,
       overheatedDial: run.overheatedDial,
       loseReason: run.loseReason,
       tideState: run.tideState,
