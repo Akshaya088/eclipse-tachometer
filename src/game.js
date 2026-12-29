@@ -1,4 +1,7 @@
-/* G1209 — Eclipse Tachometer Engine & Renderer */
+/* G1209 — Eclipse Tachometer (Dark Observatory Edition)
+ * Zero-image, 60FPS HTML5 Canvas engine with cached dome geometry,
+ * twilight starfield, soft umbra/penumbra glow rings, and rounded gold/white UI.
+ */
 (function (global) {
   "use strict";
 
@@ -15,7 +18,7 @@
   const TAU = Math.PI * 2;
 
   const canvas = document.getElementById("gameCanvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false });
 
   /* ------------------------------------------------------------------
    * Audio Synthesizer (Procedural Web Audio, Zero External Assets)
@@ -37,7 +40,7 @@
       return this.ctx;
     },
 
-    tone({ freq = 440, endFreq = null, duration = 0.12, type = "sine", gain = 0.12, delay = 0 }) {
+    tone({ freq = 440, endFreq = null, duration = 0.12, type = "sine", gain = 0.11, delay = 0 }) {
       const ac = this.ensure();
       if (!ac) return;
       const now = ac.currentTime + delay;
@@ -58,42 +61,42 @@
     },
 
     uiClick() {
-      this.tone({ freq: 640, endFreq: 860, duration: 0.055, type: "triangle", gain: 0.08 });
+      this.tone({ freq: 620, endFreq: 840, duration: 0.055, type: "triangle", gain: 0.075 });
     },
 
     uiHover() {
-      this.tone({ freq: 420, endFreq: 480, duration: 0.03, type: "sine", gain: 0.035 });
+      this.tone({ freq: 440, endFreq: 500, duration: 0.028, type: "sine", gain: 0.03 });
     },
 
     lockGood(combo) {
-      const pitch = 380 + Math.min(combo, 12) * 32;
-      this.tone({ freq: pitch, endFreq: pitch * 1.12, duration: 0.14, type: "triangle", gain: 0.14 });
-      this.tone({ freq: pitch * 1.5, duration: 0.12, type: "sine", gain: 0.06, delay: 0.02 });
+      const pitch = 390 + Math.min(combo, 12) * 30;
+      this.tone({ freq: pitch, endFreq: pitch * 1.1, duration: 0.13, type: "triangle", gain: 0.13 });
+      this.tone({ freq: pitch * 1.5, duration: 0.11, type: "sine", gain: 0.055, delay: 0.02 });
     },
 
     lockPerfect(combo) {
-      const root = 520 + Math.min(combo, 12) * 38;
-      this.tone({ freq: root, duration: 0.22, type: "triangle", gain: 0.15 });
-      this.tone({ freq: root * 1.25, duration: 0.25, type: "sine", gain: 0.10, delay: 0.03 });
-      this.tone({ freq: root * 1.5, duration: 0.30, type: "sine", gain: 0.09, delay: 0.055 });
+      const root = 523.25 + Math.min(combo, 12) * 34;
+      this.tone({ freq: root, duration: 0.22, type: "triangle", gain: 0.14 });
+      this.tone({ freq: root * 1.25, duration: 0.24, type: "sine", gain: 0.095, delay: 0.03 });
+      this.tone({ freq: root * 1.5, duration: 0.30, type: "sine", gain: 0.085, delay: 0.055 });
     },
 
     miss(redline) {
-      this.tone({ freq: redline ? 190 : 145, endFreq: 55, duration: 0.24, type: "sawtooth", gain: 0.12 });
-      this.tone({ freq: 110, endFreq: 45, duration: 0.28, type: "square", gain: 0.06, delay: 0.02 });
+      this.tone({ freq: redline ? 190 : 148, endFreq: 58, duration: 0.22, type: "sawtooth", gain: 0.11 });
+      this.tone({ freq: 112, endFreq: 48, duration: 0.25, type: "triangle", gain: 0.07, delay: 0.02 });
     },
 
     win() {
       const notes = [392, 493.88, 587.33, 783.99, 987.77];
       notes.forEach((n, i) => {
-        this.tone({ freq: n, duration: 0.42, type: i % 2 === 0 ? "triangle" : "sine", gain: 0.12, delay: i * 0.075 });
+        this.tone({ freq: n, duration: 0.42, type: i % 2 === 0 ? "triangle" : "sine", gain: 0.11, delay: i * 0.075 });
       });
     },
 
     lose() {
-      const notes = [330, 277, 220, 146.8];
+      const notes = [330, 277.18, 220, 146.83];
       notes.forEach((n, i) => {
-        this.tone({ freq: n, endFreq: n * 0.88, duration: 0.30, type: "sawtooth", gain: 0.08, delay: i * 0.11 });
+        this.tone({ freq: n, endFreq: n * 0.88, duration: 0.3, type: "sawtooth", gain: 0.075, delay: i * 0.11 });
       });
     }
   };
@@ -142,26 +145,26 @@
   }
 
   function clamp(v, lo, hi) {
-    return Math.max(lo, Math.min(hi, v));
+    return v < lo ? lo : v > hi ? hi : v;
   }
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
   }
 
-  function roundRectPath(x, y, w, h, r) {
-    const rad = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rad, y);
-    ctx.lineTo(x + w - rad, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-    ctx.lineTo(x + w, y + h - rad);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-    ctx.lineTo(x + rad, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-    ctx.lineTo(x, y + rad);
-    ctx.quadraticCurveTo(x, y, x + rad, y);
-    ctx.closePath();
+  function roundRectPath(targetCtx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    targetCtx.beginPath();
+    targetCtx.moveTo(x + rad, y);
+    targetCtx.lineTo(x + w - rad, y);
+    targetCtx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    targetCtx.lineTo(x + w, y + h - rad);
+    targetCtx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    targetCtx.lineTo(x + rad, y + h);
+    targetCtx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    targetCtx.lineTo(x, y + rad);
+    targetCtx.quadraticCurveTo(x, y, x + rad, y);
+    targetCtx.closePath();
   }
 
   function hitRect(px, py, rect) {
@@ -169,17 +172,241 @@
   }
 
   /* ------------------------------------------------------------------
-   * Ambient Background Particles (Stars + Solar Dust)
+   * Twilight Stars (deterministic distribution, zero allocations per frame)
    * ------------------------------------------------------------------ */
-  const stars = Array.from({ length: 120 }, (_, i) => ({
-    x: (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * W,
-    y: (Math.sin(i * 78.233 + 1.3) * 43758.5453 % 1 + 1) % 1 * H,
-    r: 0.6 + (i % 4) * 0.48,
-    alpha: 0.2 + (i % 5) * 0.14,
-    phase: i * 0.71,
-    speed: 0.6 + (i % 7) * 0.25,
-    hue: i % 9 === 0 ? C.goldBright : i % 7 === 0 ? C.cyan : "#dce7ff"
-  }));
+  const stars = Array.from({ length: 145 }, (_, i) => {
+    const rx = ((Math.sin(i * 12.9898 + 0.7) * 43758.5453) % 1 + 1) % 1;
+    const ry = ((Math.sin(i * 78.233 + 1.9) * 43758.5453) % 1 + 1) % 1;
+    const bright = i % 15 === 0;
+    return {
+      x: rx * W,
+      y: ry * (H * 0.84), // keep stars in the open sky above the parapet
+      r: bright ? 2.1 + (i % 2) * 0.6 : 0.65 + (i % 4) * 0.38,
+      baseAlpha: bright ? 0.82 : 0.24 + (i % 5) * 0.12,
+      phase: i * 0.83,
+      speed: 0.75 + (i % 6) * 0.28,
+      color: i % 8 === 0 ? C.goldBright : i % 5 === 0 ? "#fff7e0" : "#eef4ff",
+      cross: bright
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * Cached Static Observatory Background (60FPS Zero-Image Layer)
+   * ------------------------------------------------------------------ */
+  function buildObservatoryCache() {
+    if (!global.document || typeof global.document.createElement !== "function") {
+      return null;
+    }
+    const off = global.document.createElement("canvas");
+    off.width = W;
+    off.height = H;
+    const octx = off.getContext("2d");
+    if (!octx) return null;
+
+    // 1. Deep twilight sky gradient (zenith navy -> soft twilight indigo)
+    const sky = octx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, "#040710");
+    sky.addColorStop(0.45, "#091022");
+    sky.addColorStop(0.78, "#101a34");
+    sky.addColorStop(1, "#182342");
+    octx.fillStyle = sky;
+    octx.fillRect(0, 0, W, H);
+
+    // Subtle twilight horizon warmth
+    const horizonGlow = octx.createRadialGradient(D.CENTER_X, H * 0.92, 40, D.CENTER_X, H * 0.92, 680);
+    horizonGlow.addColorStop(0, "rgba(242, 193, 78, 0.13)");
+    horizonGlow.addColorStop(0.45, "rgba(180, 150, 110, 0.05)");
+    horizonGlow.addColorStop(1, "rgba(10, 16, 34, 0)");
+    octx.fillStyle = horizonGlow;
+    octx.fillRect(0, 0, W, H);
+
+    // Subtle celestial zenith aura behind aperture
+    const zenithAura = octx.createRadialGradient(D.CENTER_X, D.CENTER_Y, 80, D.CENTER_X, D.CENTER_Y, 540);
+    zenithAura.addColorStop(0, "rgba(242, 193, 78, 0.09)");
+    zenithAura.addColorStop(0.55, "rgba(28, 44, 78, 0.12)");
+    zenithAura.addColorStop(1, "rgba(5, 8, 17, 0)");
+    octx.fillStyle = zenithAura;
+    octx.fillRect(0, 0, W, H);
+
+    // 2. Fine celestial meridian arcs etched into the open twilight sky
+    octx.save();
+    octx.strokeStyle = "rgba(248, 250, 252, 0.055)";
+    octx.lineWidth = 1;
+    const skyRadii = [345, 430, 520];
+    for (const r of skyRadii) {
+      octx.beginPath();
+      octx.arc(D.CENTER_X, D.CENTER_Y, r, 0, TAU);
+      octx.stroke();
+    }
+    // Delicate dashed ecliptic arc across the dome opening
+    octx.setLineDash([4, 10]);
+    octx.strokeStyle = "rgba(242, 193, 78, 0.14)";
+    octx.beginPath();
+    octx.arc(D.CENTER_X, D.CENTER_Y + 420, 620, Math.PI * 1.18, Math.PI * 1.82);
+    octx.stroke();
+    octx.setLineDash([]);
+    octx.restore();
+
+    // 3. Outer observatory dome shell & sweeping architectural arches
+    octx.save();
+
+    // Far background secondary structural arches (depth parallax feel)
+    octx.strokeStyle = "rgba(248, 250, 252, 0.07)";
+    octx.lineWidth = 2;
+    octx.beginPath();
+    octx.ellipse(D.CENTER_X, H * 0.94, 620, 660, 0, Math.PI, TAU);
+    octx.stroke();
+    octx.beginPath();
+    octx.ellipse(D.CENTER_X, H * 0.96, 490, 645, 0, Math.PI, TAU);
+    octx.stroke();
+
+    // Left dome shutter wing (curved dark silhouette opening to the eclipse sky)
+    octx.fillStyle = "#060a15";
+    octx.beginPath();
+    octx.moveTo(0, 0);
+    octx.lineTo(356, 0);
+    octx.bezierCurveTo(212, 130, 152, 345, 164, H);
+    octx.lineTo(0, H);
+    octx.closePath();
+    octx.fill();
+
+    // Right dome shutter wing (mirrored)
+    octx.beginPath();
+    octx.moveTo(W, 0);
+    octx.lineTo(W - 356, 0);
+    octx.bezierCurveTo(W - 212, 130, W - 152, 345, W - 164, H);
+    octx.lineTo(W, H);
+    octx.closePath();
+    octx.fill();
+
+    // Structural inner bevel band on left & right shutter arches
+    const archStrokeLeft = octx.createLinearGradient(150, 0, 356, H);
+    archStrokeLeft.addColorStop(0, "rgba(242, 193, 78, 0.42)");
+    archStrokeLeft.addColorStop(0.45, "rgba(248, 250, 252, 0.16)");
+    archStrokeLeft.addColorStop(1, "rgba(242, 193, 78, 0.14)");
+
+    // Main sweeping arch frame — Left
+    octx.strokeStyle = "#162038";
+    octx.lineWidth = 22;
+    octx.beginPath();
+    octx.moveTo(356, -12);
+    octx.bezierCurveTo(212, 130, 152, 345, 164, H + 12);
+    octx.stroke();
+
+    octx.strokeStyle = archStrokeLeft;
+    octx.lineWidth = 2;
+    octx.beginPath();
+    octx.moveTo(366, -12);
+    octx.bezierCurveTo(222, 132, 162, 345, 174, H + 12);
+    octx.stroke();
+
+    // Main sweeping arch frame — Right
+    octx.strokeStyle = "#162038";
+    octx.lineWidth = 22;
+    octx.beginPath();
+    octx.moveTo(W - 356, -12);
+    octx.bezierCurveTo(W - 212, 130, W - 152, 345, W - 164, H + 12);
+    octx.stroke();
+
+    octx.strokeStyle = archStrokeLeft;
+    octx.lineWidth = 2;
+    octx.beginPath();
+    octx.moveTo(W - 366, -12);
+    octx.bezierCurveTo(W - 222, 132, W - 162, 345, W - 174, H + 12);
+    octx.stroke();
+
+    // Horizontal curved dome rib trusses on left & right wings
+    const ribYs = [125, 255, 395, 535];
+    for (const ry of ribYs) {
+      octx.strokeStyle = "rgba(28, 40, 68, 0.82)";
+      octx.lineWidth = 6;
+      octx.beginPath();
+      octx.moveTo(0, ry - 26);
+      octx.quadraticCurveTo(118, ry - 8, 222, ry + 18);
+      octx.stroke();
+      octx.beginPath();
+      octx.moveTo(W, ry - 26);
+      octx.quadraticCurveTo(W - 118, ry - 8, W - 222, ry + 18);
+      octx.stroke();
+
+      octx.strokeStyle = "rgba(242, 193, 78, 0.16)";
+      octx.lineWidth = 1;
+      octx.beginPath();
+      octx.moveTo(0, ry - 29);
+      octx.quadraticCurveTo(118, ry - 11, 220, ry + 15);
+      octx.stroke();
+      octx.beginPath();
+      octx.moveTo(W, ry - 29);
+      octx.quadraticCurveTo(W - 118, ry - 11, W - 220, ry + 15);
+      octx.stroke();
+    }
+
+    // Grand upper dome lintel arch tying left & right shutters
+    octx.strokeStyle = "rgba(18, 26, 48, 0.9)";
+    octx.lineWidth = 16;
+    octx.beginPath();
+    octx.arc(D.CENTER_X, 540, 560, Math.PI * 1.27, Math.PI * 1.73);
+    octx.stroke();
+
+    octx.strokeStyle = "rgba(242, 193, 78, 0.28)";
+    octx.lineWidth = 1.5;
+    octx.beginPath();
+    octx.arc(D.CENTER_X, 540, 552, Math.PI * 1.275, Math.PI * 1.725);
+    octx.stroke();
+
+    // Subtle brass rivets along the inner arch rims
+    octx.fillStyle = "rgba(242, 193, 78, 0.48)";
+    for (let i = 1; i <= 9; i++) {
+      const t = i / 10;
+      const omt = 1 - t;
+      // Cubic bezier sample matching the inner arch curve
+      const lx = omt * omt * omt * 356 + 3 * omt * omt * t * 212 + 3 * omt * t * t * 152 + t * t * t * 164;
+      const ly = omt * omt * omt * -12 + 3 * omt * omt * t * 130 + 3 * omt * t * t * 345 + t * t * t * (H + 12);
+      octx.beginPath();
+      octx.arc(lx, ly, 2.1, 0, TAU);
+      octx.fill();
+      octx.beginPath();
+      octx.arc(W - lx, ly, 2.1, 0, TAU);
+      octx.fill();
+    }
+
+    // 4. Curved lower observatory parapet silhouette + gold handrail
+    const railGrad = octx.createLinearGradient(0, H - 90, 0, H);
+    railGrad.addColorStop(0, "#0a1020");
+    railGrad.addColorStop(1, "#04060d");
+    octx.fillStyle = railGrad;
+    octx.beginPath();
+    octx.moveTo(0, H);
+    octx.lineTo(0, H - 56);
+    octx.quadraticCurveTo(D.CENTER_X, H - 94, W, H - 56);
+    octx.lineTo(W, H);
+    octx.closePath();
+    octx.fill();
+
+    octx.strokeStyle = "rgba(242, 193, 78, 0.34)";
+    octx.lineWidth = 2;
+    octx.beginPath();
+    octx.moveTo(0, H - 56);
+    octx.quadraticCurveTo(D.CENTER_X, H - 94, W, H - 56);
+    octx.stroke();
+
+    // Subtle balustrade stanchions
+    octx.strokeStyle = "rgba(248, 250, 252, 0.08)";
+    octx.lineWidth = 1.5;
+    for (let x = 48; x < W; x += 64) {
+      const norm = (x - D.CENTER_X) / D.CENTER_X;
+      const topY = H - 75 + norm * norm * 19;
+      octx.beginPath();
+      octx.moveTo(x, topY);
+      octx.lineTo(x, H);
+      octx.stroke();
+    }
+
+    octx.restore();
+    return off;
+  }
+
+  const observatoryCache = buildObservatoryCache();
 
   /* ------------------------------------------------------------------
    * Core Game State
@@ -195,23 +422,19 @@
   let flashAlpha = 0;
   let totalityFlare = 0;
 
-  // Pointer & UI button registry
-  const pointer = { x: W / 2, y: H / 2, down: false, hoveredId: null };
+  const pointer = { x: W / 2, y: H / 2, hoveredId: null };
   let buttons = [];
 
-  // Active run telemetry
   let run = createEmptyRun(CFG.LEVELS[0]);
 
-  // Menu idle animation needle
   const idle = {
     angle: -Math.PI / 2,
-    speed: 0.85,
-    gateAngle: -Math.PI / 6,
-    gateArc: 0.54,
+    speed: 0.8,
+    gateAngle: -Math.PI / 5,
+    gateArc: 0.56,
     trail: []
   };
 
-  // Visual FX pools
   let particles = [];
   let shockwaves = [];
   let floaters = [];
@@ -257,7 +480,7 @@
       perfects: 0,
       goods: 0,
       misses: 0,
-      shotHistory: [], // 'P' | 'G' | 'M' | 'R'
+      shotHistory: [],
       loseReason: "",
       starsEarned: 0,
       timeBonus: 0,
@@ -267,25 +490,20 @@
   }
 
   /* ------------------------------------------------------------------
-   * Public State Sync on window (supports inspection & tests)
+   * Public State Sync on window
    * ------------------------------------------------------------------ */
   function setState(nextState) {
     state = nextState;
     pointer.hoveredId = null;
     global.gameState = state;
     global.G1209_STATE = state;
-    syncCanvasAria();
-  }
-
-  function syncCanvasAria() {
     canvas.setAttribute("data-state", state);
     canvas.setAttribute("data-level", String(currentLevelIndex + 1));
   }
 
   function startLevel(index) {
     currentLevelIndex = clamp(index, 0, CFG.LEVELS.length - 1);
-    const level = CFG.LEVELS[currentLevelIndex];
-    run = createEmptyRun(level);
+    run = createEmptyRun(CFG.LEVELS[currentLevelIndex]);
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -304,9 +522,10 @@
   }
 
   /* ------------------------------------------------------------------
-   * FX Spawners
+   * FX Spawners (capped pool for silky 60FPS)
    * ------------------------------------------------------------------ */
   function spawnBurst(x, y, color, count, speedMin = 80, speedMax = 280, life = 0.55) {
+    if (particles.length > 180) return;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * TAU;
       const sp = lerp(speedMin, speedMax, Math.random());
@@ -315,7 +534,7 @@
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
-        r: 1.5 + Math.random() * 3.2,
+        r: 1.6 + Math.random() * 2.8,
         color,
         life,
         maxLife: life,
@@ -327,56 +546,39 @@
   function spawnArcSparks(angle, color, count) {
     const px = D.CENTER_X + Math.cos(angle) * D.RING_RADIUS;
     const py = D.CENTER_Y + Math.sin(angle) * D.RING_RADIUS;
-    spawnBurst(px, py, color, count, 70, 320, 0.58);
+    spawnBurst(px, py, color, count, 70, 300, 0.54);
   }
 
   function spawnShockwave(radius, targetRadius, color, width = 4, life = 0.45) {
-    shockwaves.push({
-      radius,
-      targetRadius,
-      color,
-      width,
-      life,
-      maxLife: life
-    });
+    shockwaves.push({ radius, targetRadius, color, width, life, maxLife: life });
   }
 
   function spawnFloater(x, y, text, subtext, color) {
-    floaters.push({
-      x,
-      y,
-      vy: -56,
-      text,
-      subtext: subtext || "",
-      color,
-      life: 0.9,
-      maxLife: 0.9
-    });
+    floaters.push({ x, y, vy: -52, text, subtext: subtext || "", color, life: 0.88, maxLife: 0.88 });
   }
 
-  function triggerFlash(color, alpha = 0.24) {
+  function triggerFlash(color, alpha = 0.2) {
     flashColor = color;
     flashAlpha = Math.max(flashAlpha, alpha);
   }
 
   /* ------------------------------------------------------------------
-   * Gate Placement Helper (avoids spawning right on top of needle or redlines)
+   * Gate Placement & Gameplay Evaluation
    * ------------------------------------------------------------------ */
   function relocateGate() {
     const minFromNeedle = 1.25;
     const maxFromNeedle = 2.95;
-    let candidate = run.needleAngle + run.direction * lerp(minFromNeedle, maxFromNeedle, Math.random());
-    candidate = normalizeAngle(candidate);
+    let candidate = normalizeAngle(run.needleAngle + run.direction * lerp(minFromNeedle, maxFromNeedle, Math.random()));
 
     for (let attempt = 0; attempt < 12; attempt++) {
-      let overlapsRedline = false;
+      let overlaps = false;
       for (const rl of run.redlines) {
         if (Math.abs(angleDiff(candidate, rl.angle)) < (run.gateArc + rl.arc) * 0.55 + 0.14) {
-          overlapsRedline = true;
+          overlaps = true;
           break;
         }
       }
-      if (!overlapsRedline) break;
+      if (!overlaps) break;
       candidate = normalizeAngle(run.needleAngle + run.direction * lerp(minFromNeedle, maxFromNeedle, Math.random()));
     }
 
@@ -385,9 +587,6 @@
     run.gateDriftDir = Math.random() < 0.5 ? 1 : -1;
   }
 
-  /* ------------------------------------------------------------------
-   * Gameplay Click Evaluation
-   * ------------------------------------------------------------------ */
   function handlePlayClick() {
     if (state !== STATES.PLAY) return;
 
@@ -397,7 +596,6 @@
     const hitX = D.CENTER_X + Math.cos(run.needleAngle) * D.RING_RADIUS;
     const hitY = D.CENTER_Y + Math.sin(run.needleAngle) * D.RING_RADIUS;
 
-    // Check if inside a redline hazard
     let inRedline = false;
     for (const rl of run.redlines) {
       if (Math.abs(angleDiff(run.needleAngle, rl.angle)) <= rl.arc * 0.5) {
@@ -407,7 +605,6 @@
     }
 
     if (delta <= halfPerfect) {
-      // PERFECT LOCK
       run.combo += 1;
       run.maxCombo = Math.max(run.maxCombo, run.combo);
       run.perfects += 1;
@@ -419,18 +616,17 @@
       run.score += pts;
 
       hitstop = CFG.SCORING.HITSTOP_PERFECT;
-      shakeMag = 7;
-      triggerFlash(C.gold, 0.22);
+      shakeMag = 6.5;
+      triggerFlash(C.goldBright, 0.2);
       Sound.lockPerfect(run.combo);
-      spawnArcSparks(run.needleAngle, C.goldBright, 28);
-      spawnArcSparks(run.needleAngle, C.cyan, 10);
-      spawnShockwave(D.RING_RADIUS - 12, D.OUTER_RADIUS + 85, C.goldBright, 5, 0.5);
-      spawnShockwave(D.CORE_RADIUS, D.RING_RADIUS + 18, C.gold, 2.5, 0.36);
+      spawnArcSparks(run.needleAngle, C.goldBright, 24);
+      spawnArcSparks(run.needleAngle, C.white, 10);
+      spawnShockwave(D.RING_RADIUS - 10, D.PENUMBRA_RADIUS + 42, C.goldBright, 4.5, 0.48);
+      spawnShockwave(D.CORE_RADIUS, D.UMBRA_GLOW_RADIUS + 34, C.white, 2.5, 0.34);
       spawnFloater(hitX, hitY - 12, "PERFECT", `+${pts}`, C.goldBright);
 
       advanceAfterHit();
     } else if (delta <= halfGate) {
-      // GOOD LOCK
       run.combo += 1;
       run.maxCombo = Math.max(run.maxCombo, run.combo);
       run.goods += 1;
@@ -442,28 +638,27 @@
       run.score += pts;
 
       hitstop = CFG.SCORING.HITSTOP_GOOD;
-      shakeMag = 3.5;
-      triggerFlash(C.cyan, 0.14);
+      shakeMag = 3;
+      triggerFlash(C.white, 0.11);
       Sound.lockGood(run.combo);
-      spawnArcSparks(run.needleAngle, C.cyan, 18);
-      spawnShockwave(D.RING_RADIUS - 6, D.OUTER_RADIUS + 42, C.cyan, 3, 0.38);
-      spawnFloater(hitX, hitY - 10, "LOCKED", `+${pts}`, C.cyan);
+      spawnArcSparks(run.needleAngle, C.white, 16);
+      spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, C.white, 3, 0.36);
+      spawnFloater(hitX, hitY - 10, "LOCKED", `+${pts}`, C.white);
 
       advanceAfterHit();
     } else {
-      // MISS OR REDLINE OVERLOAD
       run.combo = 0;
       run.misses += 1;
       run.integrity -= 1;
       run.shotHistory.push(inRedline ? "R" : "M");
 
       hitstop = CFG.SCORING.HITSTOP_MISS;
-      shakeMag = inRedline ? 15 : 10;
-      triggerFlash(C.crimson, inRedline ? 0.34 : 0.24);
+      shakeMag = inRedline ? 13 : 9;
+      triggerFlash(C.crimson, inRedline ? 0.28 : 0.2);
       Sound.miss(inRedline);
-      spawnArcSparks(run.needleAngle, C.crimson, inRedline ? 30 : 18);
-      spawnShockwave(D.RING_RADIUS, D.RING_RADIUS + 55, C.crimson, 4, 0.35);
-      spawnFloater(hitX, hitY - 10, inRedline ? "REDLINE!" : "DRIFT MISS", "-1 SEAL", C.crimson);
+      spawnArcSparks(run.needleAngle, C.crimson, inRedline ? 24 : 15);
+      spawnShockwave(D.RING_RADIUS, D.RING_RADIUS + 48, C.crimson, 3.5, 0.34);
+      spawnFloater(hitX, hitY - 10, inRedline ? "REDLINE!" : "MISS", "-1 SEAL", C.crimson);
 
       if (run.integrity <= 0) {
         triggerLose("INTEGRITY BREACHED");
@@ -513,21 +708,21 @@
     saveProgress();
 
     totalityFlare = 1.0;
-    shakeMag = 11;
-    triggerFlash(C.goldBright, 0.48);
-    spawnBurst(D.CENTER_X, D.CENTER_Y, C.goldBright, 60, 120, 460, 1.15);
-    spawnBurst(D.CENTER_X, D.CENTER_Y, C.cyan, 28, 100, 360, 0.95);
-    spawnShockwave(D.CORE_RADIUS, D.OUTER_RADIUS + 260, C.goldBright, 8, 0.85);
-    spawnShockwave(D.CORE_RADIUS * 0.7, D.OUTER_RADIUS + 140, C.cyan, 4, 0.65);
+    shakeMag = 9;
+    triggerFlash(C.goldBright, 0.42);
+    spawnBurst(D.CENTER_X, D.CENTER_Y, C.goldBright, 48, 120, 440, 1.05);
+    spawnBurst(D.CENTER_X, D.CENTER_Y, C.white, 24, 90, 340, 0.88);
+    spawnShockwave(D.CORE_RADIUS, D.PENUMBRA_RADIUS + 200, C.goldBright, 6, 0.8);
+    spawnShockwave(D.CORE_RADIUS * 0.8, D.PENUMBRA_RADIUS + 100, C.white, 3.5, 0.62);
     Sound.win();
     setState(STATES.WIN);
   }
 
   function triggerLose(reason) {
     run.loseReason = reason;
-    shakeMag = 14;
-    triggerFlash(C.crimson, 0.42);
-    spawnShockwave(D.RING_RADIUS, D.CORE_RADIUS - 30, C.crimson, 5, 0.65);
+    shakeMag = 12;
+    triggerFlash(C.crimson, 0.36);
+    spawnShockwave(D.RING_RADIUS, D.CORE_RADIUS - 24, C.crimson, 4.5, 0.6);
     Sound.lose();
     setState(STATES.LOSE);
   }
@@ -538,12 +733,10 @@
   function update(dt) {
     elapsedTime += dt;
 
-    // Decay global juice timers
-    shakeMag = Math.max(0, shakeMag - dt * 36);
+    shakeMag = Math.max(0, shakeMag - dt * 34);
     flashAlpha = Math.max(0, flashAlpha - dt * 0.95);
-    totalityFlare = Math.max(0, totalityFlare - dt * 0.55);
+    totalityFlare = Math.max(0, totalityFlare - dt * 0.52);
 
-    // Update particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -555,14 +748,12 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    // Update shockwaves
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const s = shockwaves[i];
       s.life -= dt;
       if (s.life <= 0) shockwaves.splice(i, 1);
     }
 
-    // Update floaters
     for (let i = floaters.length - 1; i >= 0; i--) {
       const f = floaters[i];
       f.y += f.vy * dt;
@@ -571,36 +762,31 @@
       if (f.life <= 0) floaters.splice(i, 1);
     }
 
-    // Idle sweep for non-play screens
     if (state !== STATES.PLAY) {
       idle.angle = normalizeAngle(idle.angle + idle.speed * dt);
       idle.gateAngle = normalizeAngle(idle.gateAngle + 0.14 * dt);
       idle.trail.push(idle.angle);
-      if (idle.trail.length > 22) idle.trail.shift();
+      if (idle.trail.length > 18) idle.trail.shift();
       return;
     }
 
-    // Hitstop freeze frame for tactile impact
     if (hitstop > 0) {
       hitstop = Math.max(0, hitstop - dt);
       return;
     }
 
-    // Countdown timer
     run.timeLeft = Math.max(0, run.timeLeft - dt);
     if (run.timeLeft <= 0) {
       triggerLose("SOLAR WINDOW CLOSED");
       return;
     }
 
-    // Surge modulation for needle velocity
     const surge = run.level.surgeAmp
       ? 1 + Math.sin(elapsedTime * run.level.surgeFreq) * run.level.surgeAmp
       : 1;
     run.instantSpeed = run.speed * surge;
     run.needleAngle = normalizeAngle(run.needleAngle + run.direction * run.instantSpeed * dt);
 
-    // Smooth RPM telemetry readout
     const targetRpm = clamp((run.instantSpeed / 4.8) * D.MAX_RPM, 950, D.MAX_RPM);
     run.rpmDisplay = lerp(run.rpmDisplay, targetRpm, Math.min(1, dt * 10));
 
@@ -611,191 +797,192 @@
       if (run.rpmHistory.length > 36) run.rpmHistory.shift();
     }
 
-    // Needle trail
-    run.trail.push({ angle: run.needleAngle, dir: run.direction });
-    if (run.trail.length > 20) run.trail.shift();
+    run.trail.push(run.needleAngle);
+    if (run.trail.length > 18) run.trail.shift();
 
-    // Gate drift & spawn flash
     if (run.level.gateDriftSpeed !== 0) {
       run.gateAngle = normalizeAngle(run.gateAngle + run.level.gateDriftSpeed * run.gateDriftDir * dt);
     }
     run.gateSpawnFlash = Math.max(0, run.gateSpawnFlash - dt * 3.0);
 
-    // Orbiting redline hazard arcs
     for (const rl of run.redlines) {
       rl.angle = normalizeAngle(rl.angle + rl.speed * dt);
     }
   }
 
   /* ------------------------------------------------------------------
-   * Drawing Primitives
+   * Background & Soft Umbra/Penumbra Eclipse Glow Rings
    * ------------------------------------------------------------------ */
-  function drawBackground() {
-    ctx.fillStyle = C.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Deep atmospheric radial glow
-    const bgGrad = ctx.createRadialGradient(D.CENTER_X, D.CENTER_Y, 60, D.CENTER_X, D.CENTER_Y, 680);
-    if (state === STATES.LOSE) {
-      bgGrad.addColorStop(0, "rgba(180, 28, 56, 0.18)");
-      bgGrad.addColorStop(0.45, "rgba(28, 12, 24, 0.35)");
-    } else if (state === STATES.WIN) {
-      bgGrad.addColorStop(0, "rgba(255, 210, 105, 0.28)");
-      bgGrad.addColorStop(0.45, "rgba(38, 52, 84, 0.25)");
+  function drawObservatoryBackground() {
+    if (observatoryCache) {
+      ctx.drawImage(observatoryCache, 0, 0);
     } else {
-      bgGrad.addColorStop(0, "rgba(245, 165, 36, 0.14)");
-      bgGrad.addColorStop(0.38, "rgba(22, 34, 66, 0.28)");
+      // Fallback gradient for headless environments without createElement
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, C.bg);
+      sky.addColorStop(1, C.bgHorizon);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
     }
-    bgGrad.addColorStop(1, "rgba(5, 7, 14, 0)");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
 
-    // Subtle telemetry grid reticle lines
-    ctx.save();
-    ctx.strokeStyle = "rgba(130, 160, 220, 0.045)";
-    ctx.lineWidth = 1;
-    for (let x = 80; x < W; x += 80) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 80; y < H; y += 80) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Twinkling starfield
-    for (const s of stars) {
-      const tw = 0.55 + 0.45 * Math.sin(elapsedTime * s.speed + s.phase);
-      ctx.globalAlpha = s.alpha * tw;
-      ctx.fillStyle = s.hue;
+    // Twinkling twilight stars drawn in the open sky dome
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      // Keep stars clear of heavy outer dome wing interiors
+      const inSky = s.x > 175 && s.x < W - 175;
+      const tw = 0.52 + 0.48 * Math.sin(elapsedTime * s.speed + s.phase);
+      ctx.globalAlpha = s.baseAlpha * tw * (inSky ? 1 : 0.25);
+      ctx.fillStyle = s.color;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, TAU);
       ctx.fill();
+
+      // Gentle 4-point starlight cross for brightest twilight stars
+      if (s.cross && inSky) {
+        const len = s.r * (2.6 + tw * 1.4);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(s.x - len, s.y);
+        ctx.lineTo(s.x + len, s.y);
+        ctx.moveTo(s.x, s.y - len);
+        ctx.lineTo(s.x, s.y + len);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
-
-    // Outer technical corner brackets
-    drawCornerBrackets();
   }
 
-  function drawCornerBrackets() {
-    const m = 18;
-    const len = 26;
-    ctx.save();
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.24)";
-    ctx.lineWidth = 1.5;
+  function drawEclipseGlowRings(cx, cy, intensity = 1) {
+    const breath = 1 + Math.sin(elapsedTime * 1.8) * 0.032;
+    const isLose = state === STATES.LOSE;
 
-    const corners = [
-      [m, m, 1, 1],
-      [W - m, m, -1, 1],
-      [m, H - m, 1, -1],
-      [W - m, H - m, -1, -1]
-    ];
-    for (const [x, y, dx, dy] of corners) {
-      ctx.beginPath();
-      ctx.moveTo(x, y + dy * len);
-      ctx.lineTo(x, y);
-      ctx.lineTo(x + dx * len, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawEclipseCorona(cx, cy, intensity = 1) {
-    const pulse = 1 + Math.sin(elapsedTime * 2.2) * 0.04;
-    const coronaR = D.CORE_RADIUS * (1.72 + totalityFlare * 0.65) * pulse;
-
-    const grad = ctx.createRadialGradient(cx, cy, D.CORE_RADIUS * 0.78, cx, cy, coronaR);
-    if (state === STATES.LOSE) {
-      grad.addColorStop(0, "rgba(255, 68, 102, 0.58)");
-      grad.addColorStop(0.28, "rgba(180, 28, 56, 0.24)");
-      grad.addColorStop(1, "rgba(5, 7, 14, 0)");
+    // 1. OUTER PENUMBRA SOFT GLOW RING (wide diffused warm-white / gold halo)
+    const penumbraOuter = (D.PENUMBRA_RADIUS + 82 + totalityFlare * 95) * breath;
+    const pGrad = ctx.createRadialGradient(cx, cy, D.CORE_RADIUS * 1.05, cx, cy, penumbraOuter);
+    if (isLose) {
+      pGrad.addColorStop(0, "rgba(240, 92, 111, 0.36)");
+      pGrad.addColorStop(0.42, "rgba(180, 48, 72, 0.14)");
+      pGrad.addColorStop(1, "rgba(5, 8, 17, 0)");
     } else {
-      grad.addColorStop(0, `rgba(255, 232, 155, ${0.72 * intensity})`);
-      grad.addColorStop(0.18, `rgba(245, 165, 36, ${0.36 * intensity})`);
-      grad.addColorStop(0.52, `rgba(56, 180, 255, ${0.10 * intensity})`);
-      grad.addColorStop(1, "rgba(5, 7, 14, 0)");
+      pGrad.addColorStop(0, `rgba(255, 238, 188, ${0.26 * intensity})`);
+      pGrad.addColorStop(0.32, `rgba(242, 193, 78, ${0.15 * intensity})`);
+      pGrad.addColorStop(0.68, `rgba(248, 250, 252, ${0.065 * intensity})`);
+      pGrad.addColorStop(1, "rgba(5, 8, 17, 0)");
     }
-    ctx.fillStyle = grad;
+    ctx.fillStyle = pGrad;
     ctx.beginPath();
-    ctx.arc(cx, cy, coronaR, 0, TAU);
+    ctx.arc(cx, cy, penumbraOuter, 0, TAU);
     ctx.fill();
 
-    // Animated diamond-ring corona highlight on rim
-    const rimAngle = -Math.PI * 0.24 + Math.sin(elapsedTime * 0.5) * 0.14;
+    // Soft penumbra boundary rings (translucent gold + dashed ivory)
+    ctx.save();
+    ctx.strokeStyle = isLose ? "rgba(240, 92, 111, 0.28)" : `rgba(248, 250, 252, ${0.16 * intensity})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, D.PENUMBRA_RADIUS, 0, TAU);
+    ctx.stroke();
+
+    ctx.setLineDash([8, 14]);
+    ctx.strokeStyle = isLose ? "rgba(240, 92, 111, 0.22)" : `rgba(242, 193, 78, ${0.28 * intensity})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, D.PENUMBRA_RADIUS - 14, elapsedTime * 0.05, elapsedTime * 0.05 + TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 2. INNER UMBRA GLOW RING (luminous tight corona hugging the dark lunar disk)
+    const umbraOuter = (D.UMBRA_GLOW_RADIUS + 26 + totalityFlare * 54) * breath;
+    const uGrad = ctx.createRadialGradient(cx, cy, D.CORE_RADIUS - 4, cx, cy, umbraOuter);
+    if (isLose) {
+      uGrad.addColorStop(0, "rgba(255, 165, 178, 0.72)");
+      uGrad.addColorStop(0.25, "rgba(240, 92, 111, 0.42)");
+      uGrad.addColorStop(1, "rgba(5, 8, 17, 0)");
+    } else {
+      uGrad.addColorStop(0, `rgba(255, 252, 240, ${0.88 * intensity})`);
+      uGrad.addColorStop(0.18, `rgba(242, 193, 78, ${0.52 * intensity})`);
+      uGrad.addColorStop(0.55, `rgba(242, 193, 78, ${0.16 * intensity})`);
+      uGrad.addColorStop(1, "rgba(5, 8, 17, 0)");
+    }
+    ctx.fillStyle = uGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, umbraOuter, 0, TAU);
+    ctx.fill();
+
+    // Delicate golden diamond-ring shimmer rotating gently along the umbra edge
+    const rimAngle = -Math.PI * 0.28 + Math.sin(elapsedTime * 0.45) * 0.16;
     const rx = cx + Math.cos(rimAngle) * D.CORE_RADIUS;
     const ry = cy + Math.sin(rimAngle) * D.CORE_RADIUS;
-    const sparkR = (28 + totalityFlare * 80) * pulse;
+    const sparkR = (26 + totalityFlare * 72) * breath;
     const flare = ctx.createRadialGradient(rx, ry, 1, rx, ry, sparkR);
-    flare.addColorStop(0, "rgba(255, 250, 224, 0.92)");
-    flare.addColorStop(0.3, "rgba(245, 185, 66, 0.35)");
-    flare.addColorStop(1, "rgba(245, 185, 66, 0)");
+    flare.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+    flare.addColorStop(0.32, "rgba(242, 193, 78, 0.46)");
+    flare.addColorStop(1, "rgba(242, 193, 78, 0)");
     ctx.fillStyle = flare;
     ctx.beginPath();
     ctx.arc(rx, ry, sparkR, 0, TAU);
     ctx.fill();
   }
 
+  /* ------------------------------------------------------------------
+   * Central Eclipse Tachometer Dial (60FPS, no heavy shadowBlur)
+   * ------------------------------------------------------------------ */
   function drawTachometer(isPlayMode) {
     const cx = D.CENTER_X;
     const cy = D.CENTER_Y;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 6);
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 5.2);
 
-    drawEclipseCorona(cx, cy, isPlayMode ? 1.0 : 0.72);
+    drawEclipseGlowRings(cx, cy, isPlayMode ? 1.0 : 0.78);
 
-    // Outer metallic housing bezel
-    ctx.save();
+    // Outer Observatory Instrument Bezel
     const bezelGrad = ctx.createLinearGradient(cx - D.OUTER_RADIUS, cy - D.OUTER_RADIUS, cx + D.OUTER_RADIUS, cy + D.OUTER_RADIUS);
-    bezelGrad.addColorStop(0, "#24304b");
-    bezelGrad.addColorStop(0.5, "#0d1324");
-    bezelGrad.addColorStop(1, "#1e273d");
-    ctx.fillStyle = "rgba(7, 10, 20, 0.76)";
+    bezelGrad.addColorStop(0, "rgba(248, 250, 252, 0.34)");
+    bezelGrad.addColorStop(0.5, "rgba(242, 193, 78, 0.42)");
+    bezelGrad.addColorStop(1, "rgba(248, 250, 252, 0.24)");
+
+    ctx.fillStyle = "rgba(7, 11, 22, 0.78)";
     ctx.beginPath();
     ctx.arc(cx, cy, D.OUTER_RADIUS, 0, TAU);
     ctx.fill();
 
     ctx.strokeStyle = bezelGrad;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Thin outer precision ring
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.25)";
-    ctx.lineWidth = 1.25;
+    // Subtle secondary inner bezel ring
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.12)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy, D.OUTER_RADIUS + 9, 0, TAU);
+    ctx.arc(cx, cy, D.OUTER_RADIUS - 8, 0, TAU);
     ctx.stroke();
 
-    // Cardinal reticle marks outside bezel
-    ctx.strokeStyle = "rgba(56, 226, 255, 0.32)";
-    ctx.lineWidth = 1.5;
+    // Cardinal brass compass markers
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.5)";
+    ctx.lineWidth = 2;
     for (let i = 0; i < 4; i++) {
       const a = i * (Math.PI / 2);
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 11), cy + Math.sin(a) * (D.OUTER_RADIUS + 11));
-      ctx.lineTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 26), cy + Math.sin(a) * (D.OUTER_RADIUS + 26));
+      ctx.moveTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 4), cy + Math.sin(a) * (D.OUTER_RADIUS + 4));
+      ctx.lineTo(cx + Math.cos(a) * (D.OUTER_RADIUS + 20), cy + Math.sin(a) * (D.OUTER_RADIUS + 20));
       ctx.stroke();
     }
 
-    // Track recess
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.065)";
+    // Main Track Recess
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.08)";
     ctx.lineWidth = D.RING_WIDTH;
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, 0, TAU);
     ctx.stroke();
 
-    // Timer arc wrapping just inside outer bezel
+    // Outer Timer Arc (gold -> amber -> crimson)
     if (isPlayMode) {
       const timerRatio = clamp(run.timeLeft / run.timeLimit, 0, 1);
-      const timerColor = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.amber : C.cyan;
-      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      const timerColor = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.amber : C.white;
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.09)";
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(cx, cy, D.TIMER_RADIUS, -Math.PI / 2, -Math.PI / 2 + TAU);
+      ctx.arc(cx, cy, D.TIMER_RADIUS, 0, TAU);
       ctx.stroke();
 
       ctx.strokeStyle = timerColor;
@@ -807,19 +994,17 @@
       ctx.lineCap = "butt";
     }
 
-    // Redline hazard arcs
+    // Redline Hazard Arcs
     if (isPlayMode && run.redlines.length > 0) {
       for (const rl of run.redlines) {
         const start = rl.angle - rl.arc / 2;
         const end = rl.angle + rl.arc / 2;
-        ctx.save();
-        ctx.strokeStyle = `rgba(255, 58, 92, ${0.42 + pulse * 0.22})`;
+        ctx.strokeStyle = `rgba(240, 92, 111, ${0.38 + pulse * 0.2})`;
         ctx.lineWidth = D.RING_WIDTH - 2;
         ctx.beginPath();
         ctx.arc(cx, cy, D.RING_RADIUS, start, end);
         ctx.stroke();
 
-        // Crisp inner/outer red edge arcs
         ctx.strokeStyle = C.crimson;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -828,11 +1013,10 @@
         ctx.beginPath();
         ctx.arc(cx, cy, D.RING_RADIUS - D.RING_WIDTH * 0.5, start, end);
         ctx.stroke();
-        ctx.restore();
       }
     }
 
-    // Target Gate Arc (GOOD outer + PERFECT golden core)
+    // Target Eclipse Gate (Crisp White GOOD Zone + Luminous Gold PERFECT Core)
     const gateAngle = isPlayMode ? run.gateAngle : idle.gateAngle;
     const gateArc = isPlayMode ? run.gateArc : idle.gateArc;
     const perfectRatio = isPlayMode ? run.level.perfectRatio : 0.34;
@@ -842,152 +1026,154 @@
     const pStart = gateAngle - pHalf;
     const pEnd = gateAngle + pHalf;
 
-    // Glow halo under target gate
-    ctx.save();
-    ctx.strokeStyle = `rgba(56, 226, 255, ${0.34 + pulse * 0.14})`;
-    ctx.lineWidth = D.RING_WIDTH + 10;
-    ctx.shadowColor = C.cyan;
-    ctx.shadowBlur = 18;
+    // Soft layered glow halo (faster than shadowBlur at 60FPS)
+    ctx.strokeStyle = `rgba(248, 250, 252, ${0.18 + pulse * 0.08})`;
+    ctx.lineWidth = D.RING_WIDTH + 16;
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, gStart, gEnd);
     ctx.stroke();
-    ctx.restore();
 
-    // Solid GOOD band
-    ctx.strokeStyle = "rgba(56, 226, 255, 0.72)";
+    // Solid white GOOD zone
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.84)";
     ctx.lineWidth = D.RING_WIDTH - 4;
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, gStart, gEnd);
     ctx.stroke();
 
-    // Bright GOLDEN PERFECT core
-    ctx.save();
+    // Soft gold outer glow on PERFECT core
+    ctx.strokeStyle = `rgba(242, 193, 78, ${0.32 + pulse * 0.16})`;
+    ctx.lineWidth = D.RING_WIDTH + 14;
+    ctx.beginPath();
+    ctx.arc(cx, cy, D.RING_RADIUS, pStart, pEnd);
+    ctx.stroke();
+
+    // Solid bright GOLD PERFECT core
     ctx.strokeStyle = C.gold;
     ctx.lineWidth = D.RING_WIDTH + 2;
-    ctx.shadowColor = C.goldBright;
-    ctx.shadowBlur = 16 + pulse * 10;
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, pStart, pEnd);
     ctx.stroke();
 
     ctx.strokeStyle = C.goldBright;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.arc(cx, cy, D.RING_RADIUS, pStart, pEnd);
     ctx.stroke();
-    ctx.restore();
 
-    // Spawn flash ring when gate relocates
+    // Spawn ripple when gate relocates
     if (isPlayMode && run.gateSpawnFlash > 0) {
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 226, 145, ${run.gateSpawnFlash * 0.8})`;
-      ctx.lineWidth = 3 + run.gateSpawnFlash * 6;
+      ctx.strokeStyle = `rgba(255, 235, 176, ${run.gateSpawnFlash * 0.82})`;
+      ctx.lineWidth = 2 + run.gateSpawnFlash * 5;
       ctx.beginPath();
       ctx.arc(cx, cy, D.RING_RADIUS + (1 - run.gateSpawnFlash) * 20, gStart - 0.08, gEnd + 0.08);
       ctx.stroke();
-      ctx.restore();
     }
 
-    // Graduated tachometer tick marks
+    // Graduated Instrument Tick Marks
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
     for (let i = 0; i < D.MINOR_TICKS; i++) {
       const a = -Math.PI / 2 + (i / D.MINOR_TICKS) * TAU;
       const isMajor = i % (D.MINOR_TICKS / D.MAJOR_TICKS) === 0;
       const rIn = D.RING_RADIUS - (isMajor ? 22 : 14);
-      const rOut = D.RING_RADIUS + (isMajor ? 17 : 13);
-      ctx.strokeStyle = isMajor ? "rgba(237, 242, 251, 0.72)" : "rgba(141, 155, 184, 0.28)";
+      const rOut = D.RING_RADIUS + (isMajor ? 16 : 12);
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      ctx.strokeStyle = isMajor ? "rgba(248, 250, 252, 0.84)" : "rgba(242, 193, 78, 0.30)";
       ctx.lineWidth = isMajor ? 2.2 : 1;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
-      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.moveTo(cx + cos * rIn, cy + sin * rIn);
+      ctx.lineTo(cx + cos * rOut, cy + sin * rOut);
       ctx.stroke();
 
       if (isMajor) {
         const label = i / (D.MINOR_TICKS / D.MAJOR_TICKS);
-        const lr = D.RING_RADIUS - 33;
-        ctx.fillStyle = "rgba(200, 214, 238, 0.56)";
-        ctx.font = `600 11px ${CFG.FONTS.mono}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(label), cx + Math.cos(a) * lr, cy + Math.sin(a) * lr);
+        ctx.fillStyle = "rgba(248, 250, 252, 0.72)";
+        ctx.fillText(String(label), cx + cos * (D.RING_RADIUS - 34), cy + sin * (D.RING_RADIUS - 34));
       }
     }
 
-    // Inner Sync Progress Ring
+    // Inner Sync Progress Ring (Gold progress around the umbra)
     const syncRatio = isPlayMode ? run.locks / run.level.targetLocks : 0.65;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.10)";
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.arc(cx, cy, D.SYNC_RADIUS, 0, TAU);
     ctx.stroke();
 
     if (syncRatio > 0) {
-      ctx.save();
-      ctx.strokeStyle = syncRatio >= 1 ? C.emerald : C.gold;
+      ctx.strokeStyle = syncRatio >= 1 ? C.goldBright : C.gold;
       ctx.lineWidth = 7;
       ctx.lineCap = "round";
-      ctx.shadowColor = C.gold;
-      ctx.shadowBlur = 12;
       ctx.beginPath();
       ctx.arc(cx, cy, D.SYNC_RADIUS, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(syncRatio, 0, 1));
       ctx.stroke();
-      ctx.restore();
+      ctx.lineCap = "butt";
     }
 
-    // Dark Lunar Eclipse Occluder Core
-    const coreGrad = ctx.createRadialGradient(cx - 28, cy - 32, 16, cx, cy, D.CORE_RADIUS);
-    coreGrad.addColorStop(0, "#121a30");
-    coreGrad.addColorStop(0.65, "#070b16");
-    coreGrad.addColorStop(1, "#04060c");
+    // Dark Lunar Umbra Core
+    const coreGrad = ctx.createRadialGradient(cx - 24, cy - 28, 12, cx, cy, D.CORE_RADIUS);
+    coreGrad.addColorStop(0, "#10172b");
+    coreGrad.addColorStop(0.62, "#060912");
+    coreGrad.addColorStop(1, "#03050a");
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, D.CORE_RADIUS, 0, TAU);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(245, 185, 66, 0.34)";
-    ctx.lineWidth = 2;
+    // Crisp illuminated umbra rim
+    ctx.strokeStyle = state === STATES.LOSE ? "rgba(240, 92, 111, 0.65)" : "rgba(255, 235, 176, 0.72)";
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     // Sweeping Needle Trail
     const trail = isPlayMode ? run.trail : idle.trail;
     const needleAngle = isPlayMode ? run.needleAngle : idle.angle;
     for (let i = 0; i < trail.length; i++) {
-      const entry = trail[i];
-      const ang = typeof entry === "number" ? entry : entry.angle;
+      const ang = trail[i];
       const t = (i + 1) / trail.length;
       ctx.strokeStyle = isPlayMode
-        ? `rgba(255, 224, 140, ${t * 0.24})`
-        : `rgba(56, 226, 255, ${t * 0.16})`;
-      ctx.lineWidth = 2 + t * 14;
+        ? `rgba(242, 193, 78, ${t * 0.24})`
+        : `rgba(248, 250, 252, ${t * 0.14})`;
+      ctx.lineWidth = 2 + t * 12;
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * (D.RING_RADIUS - 18), cy + Math.sin(ang) * (D.RING_RADIUS - 18));
-      ctx.lineTo(cx + Math.cos(ang) * (D.RING_RADIUS + 14), cy + Math.sin(ang) * (D.RING_RADIUS + 14));
+      ctx.moveTo(cx + cos * (D.RING_RADIUS - 18), cy + sin * (D.RING_RADIUS - 18));
+      ctx.lineTo(cx + cos * (D.RING_RADIUS + 14), cy + sin * (D.RING_RADIUS + 14));
       ctx.stroke();
     }
 
-    // Primary Tachometer Needle Blade
+    // Primary Observatory Tachometer Needle
     const inGate = isPlayMode && Math.abs(angleDiff(needleAngle, gateAngle)) <= gateArc / 2;
     const inPerfect = isPlayMode && Math.abs(angleDiff(needleAngle, gateAngle)) <= pHalf;
-    const bladeColor = inPerfect ? C.goldBright : inGate ? C.cyan : C.needle;
+    const bladeColor = inPerfect ? C.goldBright : inGate ? C.white : C.needle;
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(needleAngle);
 
-    // Outer glowing tip marker on the ring
-    ctx.shadowColor = bladeColor;
-    ctx.shadowBlur = inGate ? 24 : 14;
+    // Outer soft aura under blade tip when inside gate
+    if (inGate) {
+      ctx.fillStyle = inPerfect ? "rgba(242, 193, 78, 0.34)" : "rgba(248, 250, 252, 0.26)";
+      ctx.beginPath();
+      ctx.arc(D.RING_RADIUS, 0, 18, 0, TAU);
+      ctx.fill();
+    }
+
     ctx.fillStyle = bladeColor;
     ctx.beginPath();
     ctx.moveTo(D.RING_RADIUS + 20, 0);
-    ctx.lineTo(D.RING_RADIUS - 3, -8.5);
-    ctx.lineTo(D.CORE_RADIUS + 6, -3);
-    ctx.lineTo(D.CORE_RADIUS + 6, 3);
-    ctx.lineTo(D.RING_RADIUS - 3, 8.5);
+    ctx.lineTo(D.RING_RADIUS - 3, -9);
+    ctx.lineTo(D.CORE_RADIUS + 6, -3.2);
+    ctx.lineTo(D.CORE_RADIUS + 6, 3.2);
+    ctx.lineTo(D.RING_RADIUS - 3, 9);
     ctx.closePath();
     ctx.fill();
 
-    // Crisp bright center spine
-    ctx.fillStyle = "#ffffff";
+    // Inner bright gold ridge
+    ctx.fillStyle = inPerfect ? C.white : C.gold;
     ctx.beginPath();
     ctx.moveTo(D.RING_RADIUS + 14, 0);
     ctx.lineTo(D.CORE_RADIUS + 10, -1.5);
@@ -995,112 +1181,118 @@
     ctx.closePath();
     ctx.fill();
 
-    // Center direction indicator ring on core rim
     if (isPlayMode) {
-      ctx.fillStyle = inPerfect ? C.goldBright : C.amber;
+      ctx.fillStyle = inPerfect ? C.white : C.goldBright;
       ctx.beginPath();
       ctx.arc(D.RING_RADIUS, 0, inPerfect ? 6.5 : 4.5, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
 
-    // Central Eclipse Telemetry Readout (only during PLAY)
+    // Central Umbra Readout during PLAY (bold, high contrast)
     if (isPlayMode) {
-      ctx.save();
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      ctx.fillStyle = C.textMuted;
-      ctx.font = `600 12px ${CFG.FONTS.mono}`;
+      ctx.fillStyle = C.gold;
+      ctx.font = `700 12px ${CFG.FONTS.display}`;
       ctx.fillText("ECLIPSE SYNC", cx, cy - 52);
 
-      // Large lock counter
-      ctx.fillStyle = C.text;
-      ctx.font = `700 56px ${CFG.FONTS.display}`;
-      ctx.fillText(`${run.locks}`, cx - 22, cy - 6);
+      ctx.fillStyle = C.white;
+      ctx.font = `700 58px ${CFG.FONTS.display}`;
+      ctx.fillText(`${run.locks}`, cx - 22, cy - 4);
       ctx.fillStyle = C.gold;
-      ctx.font = `600 28px ${CFG.FONTS.mono}`;
-      ctx.fillText(`/${run.level.targetLocks}`, cx + 26, cy + 2);
+      ctx.font = `700 28px ${CFG.FONTS.mono}`;
+      ctx.fillText(`/${run.level.targetLocks}`, cx + 28, cy + 4);
 
-      // RPM & direction line
-      const dirArrow = run.direction > 0 ? "CW ↻" : "↺ CCW";
-      ctx.fillStyle = C.cyan;
-      ctx.font = `600 14px ${CFG.FONTS.mono}`;
-      ctx.fillText(`${Math.round(run.rpmDisplay).toLocaleString()} RPM`, cx, cy + 38);
+      ctx.fillStyle = C.textSoft;
+      ctx.font = `700 15px ${CFG.FONTS.mono}`;
+      ctx.fillText(`${Math.round(run.rpmDisplay).toLocaleString()} RPM`, cx, cy + 40);
 
+      const dirLabel = run.direction > 0 ? "CW ↻" : "↺ CCW";
       ctx.fillStyle = C.textMuted;
-      ctx.font = `600 11px ${CFG.FONTS.mono}`;
-      ctx.fillText(dirArrow, cx, cy + 59);
+      ctx.font = `700 12px ${CFG.FONTS.mono}`;
+      ctx.fillText(dirLabel, cx, cy + 61);
 
-      // Live CLICK cue when needle enters gate
-      if (inGate) {
-        ctx.fillStyle = inPerfect ? C.goldBright : C.cyan;
-        ctx.font = `700 13px ${CFG.FONTS.display}`;
-        ctx.fillText(inPerfect ? "● LOCK PERFECT" : "● CLICK NOW", cx, cy + 84);
-      } else {
-        ctx.fillStyle = "rgba(141, 155, 184, 0.45)";
-        ctx.font = `600 11px ${CFG.FONTS.mono}`;
-        ctx.fillText("CLICK ON GATE", cx, cy + 84);
-      }
-      ctx.restore();
+      ctx.fillStyle = inPerfect ? C.goldBright : inGate ? C.white : "rgba(248, 250, 252, 0.56)";
+      ctx.font = `700 13px ${CFG.FONTS.display}`;
+      ctx.fillText(inPerfect ? "● PERFECT" : inGate ? "● CLICK NOW" : "CLICK ON GATE", cx, cy + 84);
     }
-
-    ctx.restore();
   }
 
   /* ------------------------------------------------------------------
-   * HUD Panels (During PLAY — framed cleanly in left/right margins)
+   * Rounded Observatory Glass Panels & Play HUD
    * ------------------------------------------------------------------ */
-  function drawGlassPanel(x, y, w, h, borderColor = C.panelBorder) {
-    roundRectPath(x, y, w, h, 10);
+  function drawGlassPanel(x, y, w, h, borderColor = C.panelBorder, radius = 16) {
+    roundRectPath(ctx, x, y, w, h, radius);
     ctx.fillStyle = C.panel;
     ctx.fill();
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Subtle top accent highlight line
-    ctx.fillStyle = borderColor;
-    ctx.fillRect(x + 14, y, Math.min(64, w - 28), 2);
+    // Subtle crisp inner highlight line across top edge
+    roundRectPath(ctx, x + 2, y + 2, w - 4, h - 4, Math.max(4, radius - 2));
+    ctx.strokeStyle = C.panelInner;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawPill(x, y, text, textColor, bgColor, borderColor) {
+    ctx.font = `700 11px ${CFG.FONTS.display}`;
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 22;
+    const ph = 24;
+    roundRectPath(ctx, x, y, pw, ph, 12);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, x + 11, y + ph / 2 + 0.5);
+    return pw;
   }
 
   function drawPlayHUD() {
-    // --- TOP LEFT: Mission & Score Card ---
-    drawGlassPanel(32, 30, 290, 148, C.panelBorder);
+    // --- TOP LEFT: Mission, Score & Combo ---
+    drawGlassPanel(28, 28, 298, 154, C.panelBorder, 18);
 
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
-    ctx.fillText(`${CFG.TITLE} // ${run.level.code}`, 50, 48);
+    ctx.fillText(`${CFG.TITLE}  •  ${run.level.code}`, 48, 46);
 
-    ctx.fillStyle = C.text;
-    ctx.font = `700 22px ${CFG.FONTS.display}`;
-    ctx.fillText(run.level.name, 50, 68);
+    ctx.fillStyle = C.white;
+    ctx.font = `700 24px ${CFG.FONTS.display}`;
+    ctx.fillText(run.level.name, 48, 66);
 
     ctx.fillStyle = C.textMuted;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("SCORE", 50, 108);
-    ctx.fillText("COMBO", 190, 108);
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("SCORE", 48, 110);
+    ctx.fillText("COMBO", 196, 110);
 
-    ctx.fillStyle = C.text;
-    ctx.font = `700 28px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.score.toLocaleString(), 50, 126);
+    ctx.fillStyle = C.white;
+    ctx.font = `700 30px ${CFG.FONTS.mono}`;
+    ctx.fillText(run.score.toLocaleString(), 48, 129);
 
     const mult = Math.min(1 + Math.max(0, run.combo - 1) * CFG.SCORING.COMBO_STEP, CFG.SCORING.COMBO_MAX_MULT);
-    ctx.fillStyle = run.combo >= 3 ? C.goldBright : run.combo > 0 ? C.cyan : C.textMuted;
-    ctx.fillText(`x${mult.toFixed(2).replace(/\.00$/, "")}`, 190, 126);
+    ctx.fillStyle = run.combo >= 3 ? C.goldBright : run.combo > 0 ? C.gold : C.textSoft;
+    ctx.fillText(`x${mult.toFixed(2).replace(/\.00$/, "")}`, 196, 129);
 
-    // --- LEFT MID: Live Mechanics Tag Card ---
-    drawGlassPanel(32, 198, 290, 92, C.panelBorderCyan);
-    ctx.fillStyle = C.cyan;
-    ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("PHASE PROFILE", 50, 214);
-    ctx.fillStyle = C.text;
-    ctx.font = `600 14px ${CFG.FONTS.display}`;
-    ctx.fillText(run.level.tag, 50, 234);
+    // --- LEFT MID: Phase Profile ---
+    drawGlassPanel(28, 200, 298, 96, C.panelBorderWhite, 16);
+    ctx.fillStyle = C.textMuted;
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("OBSERVATORY PHASE", 48, 218);
 
-    // Gate & hazard summary
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 17px ${CFG.FONTS.display}`;
+    ctx.fillText(run.level.tag, 48, 238);
+
     const traits = [];
     if (run.level.reverseOnHit) traits.push("REV");
     if (run.level.surgeAmp > 0) traits.push("SURGE");
@@ -1108,141 +1300,138 @@
     if (run.level.redlineCount > 0) traits.push(`${run.level.redlineCount} REDLINE`);
     if (traits.length === 0) traits.push("STEADY SWEEP");
 
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText(traits.join("  •  "), 50, 260);
-
-    // --- BOTTOM LEFT: Telemetry Sparkline & Shot Accuracy Dots ---
-    drawGlassPanel(32, 526, 290, 162, C.panelBorderCyan);
-    ctx.fillStyle = C.cyan;
+    ctx.fillStyle = C.textSoft;
     ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("RPM TELEMETRY", 50, 542);
+    ctx.fillText(traits.join("  •  "), 48, 266);
 
-    // Sparkline graph
-    const gx = 50;
-    const gy = 566;
-    const gw = 254;
-    const gh = 52;
-    ctx.fillStyle = "rgba(5, 9, 18, 0.72)";
-    ctx.fillRect(gx, gy, gw, gh);
-    ctx.strokeStyle = "rgba(56, 226, 255, 0.16)";
+    // --- BOTTOM LEFT: RPM Telemetry & Lock History ---
+    drawGlassPanel(28, 520, 298, 170, C.panelBorderWhite, 18);
+    ctx.fillStyle = C.gold;
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("RPM TELEMETRY", 48, 538);
+
+    const gx = 48;
+    const gy = 562;
+    const gw = 258;
+    const gh = 54;
+    roundRectPath(ctx, gx, gy, gw, gh, 10);
+    ctx.fillStyle = "rgba(4, 7, 15, 0.72)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
     ctx.lineWidth = 1;
-    ctx.strokeRect(gx, gy, gw, gh);
+    ctx.stroke();
 
-    ctx.strokeStyle = C.cyan;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = C.gold;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     run.rpmHistory.forEach((v, i) => {
-      const px = gx + (i / (run.rpmHistory.length - 1)) * gw;
-      const py = gy + gh - v * (gh - 8) - 4;
+      const px = gx + 6 + (i / (run.rpmHistory.length - 1)) * (gw - 12);
+      const py = gy + gh - v * (gh - 12) - 6;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
 
-    // Recent lock pip trail
     ctx.fillStyle = C.textMuted;
-    ctx.font = `600 10px ${CFG.FONTS.mono}`;
-    ctx.fillText("LOCK HISTORY", 50, 632);
+    ctx.font = `700 11px ${CFG.FONTS.display}`;
+    ctx.fillText("LOCK HISTORY", 48, 632);
 
     const recent = run.shotHistory.slice(-14);
     for (let i = 0; i < 14; i++) {
       const code = recent[i];
-      const dx = 58 + i * 18;
-      const dy = 660;
       ctx.beginPath();
-      ctx.arc(dx, dy, 5, 0, TAU);
-      if (code === "P") ctx.fillStyle = C.goldBright;
-      else if (code === "G") ctx.fillStyle = C.cyan;
+      ctx.arc(56 + i * 18.5, 662, 5.5, 0, TAU);
+      if (code === "P") ctx.fillStyle = C.gold;
+      else if (code === "G") ctx.fillStyle = C.white;
       else if (code === "M" || code === "R") ctx.fillStyle = C.crimson;
-      else ctx.fillStyle = "rgba(141, 155, 184, 0.2)";
+      else ctx.fillStyle = "rgba(248, 250, 252, 0.16)";
       ctx.fill();
     }
 
-    // --- TOP RIGHT: Integrity & Timer Card ---
-    drawGlassPanel(W - 322, 30, 290, 148, run.integrity <= 1 ? "rgba(255, 68, 102, 0.55)" : C.panelBorder);
+    // --- TOP RIGHT: Integrity Seals & Timer ---
+    drawGlassPanel(W - 326, 28, 298, 154, run.integrity <= 1 ? "rgba(240, 92, 111, 0.65)" : C.panelBorder, 18);
 
     ctx.fillStyle = C.textMuted;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("INTEGRITY SEALS", W - 304, 48);
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("INTEGRITY SEALS", W - 306, 46);
 
-    // Hexagonal seal pips
     for (let i = 0; i < run.maxIntegrity; i++) {
-      const px = W - 286 + i * 44;
-      const py = 84;
-      drawHexPip(px, py, 14, i < run.integrity);
+      drawHexPip(W - 288 + i * 44, 84, 14, i < run.integrity);
     }
 
-    // Timer readout
     const timerRatio = clamp(run.timeLeft / run.timeLimit, 0, 1);
-    const tColor = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.amber : C.text;
+    const tColor = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.goldBright : C.white;
     ctx.fillStyle = C.textMuted;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("SOLAR WINDOW", W - 304, 114);
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("SOLAR WINDOW", W - 306, 116);
 
     ctx.textAlign = "right";
     ctx.fillStyle = tColor;
-    ctx.font = `700 22px ${CFG.FONTS.mono}`;
-    ctx.fillText(`${run.timeLeft.toFixed(1)}s`, W - 50, 108);
+    ctx.font = `700 24px ${CFG.FONTS.mono}`;
+    ctx.fillText(`${run.timeLeft.toFixed(1)}s`, W - 48, 109);
     ctx.textAlign = "left";
 
-    // Timer bar
-    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-    roundRectPath(W - 304, 142, 254, 10, 5);
+    // Rounded timer bar
+    roundRectPath(ctx, W - 306, 146, 258, 12, 6);
+    ctx.fillStyle = "rgba(248, 250, 252, 0.12)";
     ctx.fill();
-    ctx.fillStyle = timerRatio < 0.25 ? C.crimson : timerRatio < 0.5 ? C.amber : C.cyan;
-    roundRectPath(W - 304, 142, 254 * timerRatio, 10, 5);
-    ctx.fill();
+    if (timerRatio > 0.01) {
+      roundRectPath(ctx, W - 306, 146, Math.max(12, 258 * timerRatio), 12, 6);
+      ctx.fillStyle = timerRatio < 0.25 ? C.crimson : C.gold;
+      ctx.fill();
+    }
 
-    // --- RIGHT MID: Quick Accuracy Readout ---
-    drawGlassPanel(W - 322, 198, 290, 92, C.panelBorderCyan);
+    // --- RIGHT MID: Lock Accuracy Tally ---
+    drawGlassPanel(W - 326, 200, 298, 96, C.panelBorderWhite, 16);
     ctx.fillStyle = C.textMuted;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("PERFECT", W - 304, 214);
-    ctx.fillText("LOCKED", W - 210, 214);
-    ctx.fillText("MISS", W - 116, 214);
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("PERFECT", W - 306, 218);
+    ctx.fillText("LOCKED", W - 210, 218);
+    ctx.fillText("MISS", W - 114, 218);
 
-    ctx.font = `700 26px ${CFG.FONTS.mono}`;
+    ctx.font = `700 30px ${CFG.FONTS.mono}`;
     ctx.fillStyle = C.goldBright;
-    ctx.fillText(String(run.perfects), W - 304, 238);
-    ctx.fillStyle = C.cyan;
-    ctx.fillText(String(run.goods), W - 210, 238);
+    ctx.fillText(String(run.perfects), W - 306, 244);
+    ctx.fillStyle = C.white;
+    ctx.fillText(String(run.goods), W - 210, 244);
     ctx.fillStyle = C.crimson;
-    ctx.fillText(String(run.misses), W - 116, 238);
+    ctx.fillText(String(run.misses), W - 114, 244);
 
-    // --- BOTTOM RIGHT: Controls & Action Buttons ---
-    drawGlassPanel(W - 322, 526, 290, 162, C.panelBorder);
+    // --- BOTTOM RIGHT: Controls & Quick Actions ---
+    drawGlassPanel(W - 326, 520, 298, 170, C.panelBorder, 18);
     ctx.fillStyle = C.gold;
-    ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("CONTROLS", W - 304, 542);
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("CONTROLS", W - 306, 538);
 
-    ctx.fillStyle = C.text;
-    ctx.font = `600 13px ${CFG.FONTS.mono}`;
-    ctx.fillText("[CLICK]  LOCK GATE", W - 304, 566);
-    ctx.fillText("[  R  ]  RESTART LEVEL", W - 304, 588);
-    ctx.fillText("[ ESC ]  RETURN TO MENU", W - 304, 610);
+    ctx.fillStyle = C.white;
+    ctx.font = `700 14px ${CFG.FONTS.display}`;
+    ctx.fillText("CLICK — Lock Gate", W - 306, 562);
+    ctx.fillStyle = C.textSoft;
+    ctx.fillText("R — Restart Level", W - 306, 586);
+    ctx.fillText("ESC — Return to Menu", W - 306, 610);
 
-    // Interactive mini buttons
     drawButton({
       id: "hud_restart",
-      x: W - 304,
-      y: 636,
+      x: W - 306,
+      y: 638,
       w: 84,
       h: 36,
       label: "RETRY",
       variant: "secondary",
       fontSize: 13,
+      radius: 10,
       onClick: () => restartCurrentLevel()
     });
     drawButton({
       id: "hud_audio",
-      x: W - 212,
-      y: 636,
-      w: 78,
+      x: W - 214,
+      y: 638,
+      w: 82,
       h: 36,
       label: Sound.enabled ? "SFX ON" : "MUTED",
       variant: "ghost",
       fontSize: 12,
+      radius: 10,
       onClick: () => {
         Sound.enabled = !Sound.enabled;
         if (Sound.enabled) Sound.uiClick();
@@ -1250,13 +1439,14 @@
     });
     drawButton({
       id: "hud_menu",
-      x: W - 126,
-      y: 636,
+      x: W - 124,
+      y: 638,
       w: 76,
       h: 36,
       label: "MENU",
       variant: "ghost",
       fontSize: 13,
+      radius: 10,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.MENU);
@@ -1278,131 +1468,122 @@
     if (active) {
       ctx.fillStyle = run.integrity <= 1 ? C.crimson : C.gold;
       ctx.fill();
-      ctx.strokeStyle = run.integrity <= 1 ? "#ff99aa" : C.goldBright;
+      ctx.strokeStyle = run.integrity <= 1 ? "#ffb3be" : C.goldBright;
       ctx.lineWidth = 2;
       ctx.stroke();
     } else {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+      ctx.fillStyle = "rgba(248, 250, 252, 0.06)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(141, 155, 184, 0.25)";
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.24)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
   }
 
   /* ------------------------------------------------------------------
-   * Reusable Canvas UI Button
+   * Rounded Observatory Button Component
    * ------------------------------------------------------------------ */
   function drawButton(btn) {
     buttons.push(btn);
     const hovered = pointer.hoveredId === btn.id;
     const isPrimary = btn.variant === "primary";
-    const isDanger = btn.variant === "danger";
     const isGhost = btn.variant === "ghost";
+    const rad = btn.radius || 12;
 
-    ctx.save();
-    roundRectPath(btn.x, btn.y, btn.w, btn.h, 8);
+    roundRectPath(ctx, btn.x, btn.y, btn.w, btn.h, rad);
 
     if (isPrimary) {
       const g = ctx.createLinearGradient(btn.x, btn.y, btn.x + btn.w, btn.y + btn.h);
-      g.addColorStop(0, hovered ? "#ffd26a" : "#f5b942");
-      g.addColorStop(1, hovered ? "#ff9f43" : "#e08e1b");
+      g.addColorStop(0, hovered ? "#fff0be" : "#f6cd63");
+      g.addColorStop(1, hovered ? "#f2b83e" : "#d89f2c");
       ctx.fillStyle = g;
-      if (hovered) {
-        ctx.shadowColor = C.gold;
-        ctx.shadowBlur = 22;
-      }
       ctx.fill();
-      ctx.strokeStyle = "#fff1c2";
-      ctx.lineWidth = hovered ? 2 : 1.2;
-      ctx.stroke();
-    } else if (isDanger) {
-      ctx.fillStyle = hovered ? "rgba(255, 68, 102, 0.32)" : "rgba(255, 68, 102, 0.16)";
-      ctx.fill();
-      ctx.strokeStyle = hovered ? "#ff88a0" : C.crimson;
-      ctx.lineWidth = hovered ? 2 : 1.3;
+      ctx.strokeStyle = C.white;
+      ctx.lineWidth = hovered ? 2.2 : 1.3;
       ctx.stroke();
     } else if (isGhost) {
-      ctx.fillStyle = hovered ? "rgba(56, 226, 255, 0.14)" : "rgba(12, 18, 34, 0.72)";
+      ctx.fillStyle = hovered ? "rgba(248, 250, 252, 0.14)" : "rgba(10, 15, 29, 0.78)";
       ctx.fill();
-      ctx.strokeStyle = hovered ? C.cyan : "rgba(141, 155, 184, 0.35)";
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = hovered ? C.white : "rgba(248, 250, 252, 0.30)";
+      ctx.lineWidth = hovered ? 1.8 : 1.3;
       ctx.stroke();
     } else {
-      ctx.fillStyle = hovered ? "rgba(245, 185, 66, 0.22)" : "rgba(18, 28, 48, 0.85)";
+      ctx.fillStyle = hovered ? "rgba(242, 193, 78, 0.22)" : "rgba(12, 18, 34, 0.88)";
       ctx.fill();
-      ctx.strokeStyle = hovered ? C.goldBright : "rgba(245, 185, 66, 0.48)";
-      ctx.lineWidth = hovered ? 2 : 1.3;
+      ctx.strokeStyle = hovered ? C.goldBright : "rgba(242, 193, 78, 0.56)";
+      ctx.lineWidth = hovered ? 2.1 : 1.4;
       ctx.stroke();
     }
 
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = isPrimary ? "#141008" : hovered ? "#ffffff" : C.text;
+    ctx.fillStyle = isPrimary ? "#110d05" : C.white;
     ctx.font = `700 ${btn.fontSize || 16}px ${CFG.FONTS.display}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 1);
-    ctx.restore();
   }
 
   /* ------------------------------------------------------------------
-   * Window State Screens: MENU, HOW-TO-PLAY, LEVELS, WIN, LOSE
+   * State Windows: MENU, HOW-TO-PLAY, LEVELS, WIN, LOSE
    * ------------------------------------------------------------------ */
-  function drawBackdropDim(alpha = 0.62) {
-    ctx.fillStyle = `rgba(5, 7, 14, ${alpha})`;
+  function drawBackdropDim(alpha = 0.56) {
+    ctx.fillStyle = `rgba(4, 7, 15, ${alpha})`;
     ctx.fillRect(0, 0, W, H);
   }
 
   function drawMenuWindow() {
-    drawBackdropDim(0.45);
+    drawBackdropDim(0.32);
 
-    // Sleek floating title band over the live idling eclipse dial
     const cx = W / 2;
-
-    ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // Top instrument tag
-    ctx.fillStyle = C.cyan;
-    ctx.font = `700 13px ${CFG.FONTS.mono}`;
-    ctx.fillText(`TELEMETRY UNIT  •  ${CFG.VERSION}`, cx, 108);
+    // Observatory unit badge pill
+    roundRectPath(ctx, cx - 122, 88, 244, 28, 14);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.82)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.48)";
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
+    ctx.fillText(`OBSERVATORY  •  ${CFG.VERSION}`, cx, 102);
 
-    // Main Title Emblem
+    // Main Bold Title
     ctx.fillStyle = C.gold;
-    ctx.shadowColor = "rgba(245, 185, 66, 0.45)";
-    ctx.shadowBlur = 28;
-    ctx.font = `700 72px ${CFG.FONTS.display}`;
-    ctx.fillText(CFG.TITLE, cx, 168);
+    ctx.font = `700 78px ${CFG.FONTS.display}`;
+    ctx.fillText(CFG.TITLE, cx, 166);
 
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = C.text;
-    ctx.font = `700 30px ${CFG.FONTS.display}`;
+    ctx.fillStyle = C.white;
+    ctx.font = `700 32px ${CFG.FONTS.display}`;
     ctx.fillText(CFG.SUBTITLE, cx, 224);
 
-    // Decorative divider
-    const divGrad = ctx.createLinearGradient(cx - 220, 0, cx + 220, 0);
-    divGrad.addColorStop(0, "rgba(245,185,66,0)");
-    divGrad.addColorStop(0.5, "rgba(245,185,66,0.85)");
-    divGrad.addColorStop(1, "rgba(245,185,66,0)");
-    ctx.fillStyle = divGrad;
-    ctx.fillRect(cx - 220, 250, 440, 2);
-
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `500 16px ${CFG.FONTS.display}`;
-    ctx.fillText("Align the sweeping corona needle. Click inside the eclipse gate to achieve totality.", cx, 282);
+    // Gold hairline divider with center diamond
+    ctx.fillStyle = "rgba(242, 193, 78, 0.65)";
+    ctx.fillRect(cx - 190, 252, 380, 1.5);
+    ctx.save();
+    ctx.translate(cx, 252.5);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = C.white;
+    ctx.fillRect(-4.5, -4.5, 9, 9);
     ctx.restore();
 
-    // Action Window Buttons
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `600 17px ${CFG.FONTS.display}`;
+    ctx.fillText("Click when the needle aligns with the eclipse gate to reach totality.", cx, 286);
+
+    // Clean Rounded Floating Button Stack
+    drawGlassPanel(cx - 178, 336, 356, 234, C.panelBorder, 22);
+
     drawButton({
       id: "menu_play",
       x: cx - 150,
-      y: 356,
+      y: 360,
       w: 300,
-      h: 58,
+      h: 60,
       label: "PLAY MISSION",
       variant: "primary",
-      fontSize: 20,
+      fontSize: 21,
+      radius: 14,
       onClick: () => {
         Sound.uiClick();
         startLevel(currentLevelIndex);
@@ -1412,12 +1593,13 @@
     drawButton({
       id: "menu_levels",
       x: cx - 150,
-      y: 430,
+      y: 436,
       w: 300,
       h: 50,
       label: "LEVELS",
       variant: "secondary",
       fontSize: 17,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.LEVELS);
@@ -1427,41 +1609,40 @@
     drawButton({
       id: "menu_howto",
       x: cx - 150,
-      y: 494,
+      y: 498,
       w: 300,
-      h: 50,
+      h: 48,
       label: "HOW TO PLAY",
       variant: "ghost",
       fontSize: 16,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.HOW_TO_PLAY);
       }
     });
 
-    // Bottom status bar
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.font = `600 12px ${CFG.FONTS.mono}`;
-    ctx.fillStyle = C.textMuted;
+    // Bottom status line on parapet
     const completedCount = Object.values(progress.levels).filter((l) => l.completed).length;
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
     ctx.fillText(
-      `BEST TOTAL: ${progress.bestTotal.toLocaleString()}   •   CLEARED: ${completedCount}/${CFG.LEVELS.length}   •   [MOUSE CLICK] TO LOCK`,
+      `BEST TOTAL ${progress.bestTotal.toLocaleString()}   •   CLEARED ${completedCount}/${CFG.LEVELS.length}   •   [R] RESTART`,
       cx,
-      650
+      676
     );
-    ctx.restore();
 
-    // Sound toggle corner pill
+    // Top-right SFX toggle
     drawButton({
       id: "menu_audio",
-      x: W - 146,
-      y: 34,
-      w: 112,
-      h: 36,
+      x: W - 152,
+      y: 32,
+      w: 118,
+      h: 38,
       label: Sound.enabled ? "SFX: ON" : "SFX: OFF",
       variant: "ghost",
-      fontSize: 12,
+      fontSize: 13,
+      radius: 12,
       onClick: () => {
         Sound.enabled = !Sound.enabled;
         if (Sound.enabled) Sound.uiClick();
@@ -1470,129 +1651,157 @@
   }
 
   function drawHowToPlayWindow() {
-    drawBackdropDim(0.76);
+    drawBackdropDim(0.7);
 
-    const pw = 920;
-    const ph = 560;
+    const pw = 940;
+    const ph = 568;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, C.panelBorder);
+    drawGlassPanel(px, py, pw, ph, C.panelBorder, 22);
 
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
-    ctx.fillText("G1209 // OPERATING BRIEF", px + 40, py + 32);
+    ctx.fillText("G1209  •  OBSERVATORY BRIEF", px + 42, py + 32);
 
-    ctx.fillStyle = C.text;
-    ctx.font = `700 32px ${CFG.FONTS.display}`;
-    ctx.fillText("HOW TO PLAY", px + 40, py + 52);
+    ctx.fillStyle = C.white;
+    ctx.font = `700 34px ${CFG.FONTS.display}`;
+    ctx.fillText("HOW TO PLAY", px + 42, py + 52);
 
-    // Visual dial legend diagram on left side
+    // Left diagram illustrating umbra, penumbra, good zone, perfect core & redline
     const dcx = px + 215;
-    const dcy = py + 292;
-    const dr = 112;
+    const dcy = py + 296;
+    const dr = 104;
 
-    ctx.save();
-    // Base ring
-    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    // Soft penumbra & umbra diagram rings
+    const pHalo = ctx.createRadialGradient(dcx, dcy, 44, dcx, dcy, 150);
+    pHalo.addColorStop(0, "rgba(242, 193, 78, 0.28)");
+    pHalo.addColorStop(0.55, "rgba(248, 250, 252, 0.08)");
+    pHalo.addColorStop(1, "rgba(5, 8, 17, 0)");
+    ctx.fillStyle = pHalo;
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, 150, 0, TAU);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.34)";
+    ctx.setLineDash([6, 8]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, 134, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Base dial ring
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
     ctx.lineWidth = 22;
     ctx.beginPath();
     ctx.arc(dcx, dcy, dr, 0, TAU);
     ctx.stroke();
 
     // Redline example arc
-    ctx.strokeStyle = "rgba(255, 68, 102, 0.65)";
+    ctx.strokeStyle = "rgba(240, 92, 111, 0.72)";
     ctx.lineWidth = 20;
     ctx.beginPath();
-    ctx.arc(dcx, dcy, dr, Math.PI * 0.6, Math.PI * 0.96);
+    ctx.arc(dcx, dcy, dr, Math.PI * 0.62, Math.PI * 0.96);
     ctx.stroke();
 
-    // GOOD gate example
-    ctx.strokeStyle = "rgba(56, 226, 255, 0.85)";
+    // GOOD zone (white)
+    ctx.strokeStyle = C.white;
     ctx.lineWidth = 20;
     ctx.beginPath();
     ctx.arc(dcx, dcy, dr, -Math.PI * 0.72, -Math.PI * 0.28);
     ctx.stroke();
 
-    // PERFECT core example
-    ctx.strokeStyle = C.goldBright;
+    // PERFECT zone (gold)
+    ctx.strokeStyle = C.gold;
     ctx.lineWidth = 24;
     ctx.beginPath();
-    ctx.arc(dcx, dcy, dr, -Math.PI * 0.56, -Math.PI * 0.44);
+    ctx.arc(dcx, dcy, dr, -Math.PI * 0.57, -Math.PI * 0.43);
     ctx.stroke();
 
     // Animated demo needle
     const demoA = -Math.PI / 2 + Math.sin(elapsedTime * 1.8) * 0.55;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = C.goldBright;
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(dcx + Math.cos(demoA) * 52, dcy + Math.sin(demoA) * 52);
-    ctx.lineTo(dcx + Math.cos(demoA) * (dr + 18), dcy + Math.sin(demoA) * (dr + 18));
+    ctx.lineTo(dcx + Math.cos(demoA) * (dr + 16), dcy + Math.sin(demoA) * (dr + 16));
     ctx.stroke();
+    ctx.lineCap = "butt";
 
-    ctx.fillStyle = "#080c18";
+    ctx.fillStyle = "#060912";
     ctx.beginPath();
-    ctx.arc(dcx, dcy, 58, 0, TAU);
+    ctx.arc(dcx, dcy, 56, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = "rgba(245,185,66,0.4)";
+    ctx.strokeStyle = C.gold;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = C.goldBright;
-    ctx.font = `700 13px ${CFG.FONTS.mono}`;
-    ctx.fillText("PERFECT", dcx, dcy - 8);
-    ctx.fillStyle = C.cyan;
-    ctx.font = `600 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("GOOD ZONE", dcx, dcy + 12);
-
-    ctx.fillStyle = C.crimson;
+    ctx.font = `700 13px ${CFG.FONTS.display}`;
+    ctx.fillText("UMBRA", dcx, dcy - 8);
+    ctx.fillStyle = C.textSoft;
     ctx.font = `700 11px ${CFG.FONTS.mono}`;
-    ctx.fillText("REDLINE ZONE", dcx - 88, dcy + 128);
-    ctx.fillStyle = C.goldBright;
-    ctx.fillText("TARGET GATE", dcx, dcy - 134);
-    ctx.restore();
+    ctx.fillText("CORE", dcx, dcy + 10);
 
-    // Right column concise rule cards
-    const rx = px + 408;
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 12px ${CFG.FONTS.display}`;
+    ctx.fillText("GOLD = PERFECT  •  WHITE = GOOD", dcx, dcy - 150);
+    ctx.fillStyle = C.textMuted;
+    ctx.font = `700 11px ${CFG.FONTS.mono}`;
+    ctx.fillText("DASHED RING = PENUMBRA", dcx, dcy + 150);
+    ctx.fillStyle = C.crimson;
+    ctx.fillText("REDLINE HAZARD", dcx - 88, dcy + 124);
+
+    // Right rounded rule cards
+    const rx = px + 412;
     const rules = [
-      { color: C.goldBright, title: "01. LOCK THE CORONA GATE", body: "Left-click (or Space) when the sweeping needle crosses the glowing arc." },
-      { color: C.cyan, title: "02. PERFECT vs. GOOD", body: "Golden center core awards 250 pts + combo boost. Cyan outer zone awards 120 pts." },
-      { color: C.crimson, title: "03. AVOID DRIFT & REDLINES", body: "Clicking outside the gate or inside a redline arc costs 1 Integrity Seal and resets combo." },
-      { color: C.emerald, title: "04. CONTROLS & RESTART", body: "Mouse Click locks gates and navigates menus. Press R anytime to restart instantly." }
+      { accent: C.gold, title: "01. LOCK THE ECLIPSE GATE", body: "Left-click (or press Space) when the needle passes through the glowing arc." },
+      { accent: C.white, title: "02. PERFECT vs. GOOD", body: "Gold center core awards 250 pts + combo boost. White outer arc awards 120 pts." },
+      { accent: C.crimson, title: "03. AVOID DRIFT & REDLINES", body: "Clicking outside the gate or inside a redline costs 1 Seal and resets combo." },
+      { accent: C.goldBright, title: "04. QUICK RESTART", body: "Press R at any time during PLAY, WIN, or LOSE to restart the current level." }
     ];
 
-    let ry = py + 118;
+    let ry = py + 116;
     for (const item of rules) {
-      roundRectPath(rx, ry, 468, 78, 8);
-      ctx.fillStyle = "rgba(18, 28, 50, 0.7)";
+      roundRectPath(ctx, rx, ry, 484, 82, 14);
+      ctx.fillStyle = "rgba(18, 26, 46, 0.78)";
       ctx.fill();
-      ctx.fillStyle = item.color;
-      ctx.fillRect(rx, ry + 12, 4, 54);
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      roundRectPath(ctx, rx + 10, ry + 14, 5, 54, 3);
+      ctx.fillStyle = item.accent;
+      ctx.fill();
 
       ctx.textAlign = "left";
-      ctx.fillStyle = item.color;
-      ctx.font = `700 13px ${CFG.FONTS.mono}`;
-      ctx.fillText(item.title, rx + 20, ry + 16);
+      ctx.textBaseline = "top";
+      ctx.fillStyle = item.accent;
+      ctx.font = `700 14px ${CFG.FONTS.display}`;
+      ctx.fillText(item.title, rx + 28, ry + 16);
 
-      ctx.fillStyle = C.text;
-      ctx.font = `500 14px ${CFG.FONTS.display}`;
-      wrapText(item.body, rx + 20, ry + 40, 428, 19);
-      ry += 92;
+      ctx.fillStyle = C.textSoft;
+      ctx.font = `600 14px ${CFG.FONTS.display}`;
+      wrapText(item.body, rx + 28, ry + 40, 436, 20);
+      ry += 94;
     }
 
-    // Bottom buttons
     drawButton({
       id: "howto_back",
-      x: px + 40,
+      x: px + 42,
       y: py + ph - 74,
-      w: 180,
+      w: 192,
       h: 48,
       label: "BACK TO MENU",
       variant: "ghost",
       fontSize: 15,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.MENU);
@@ -1601,13 +1810,14 @@
 
     drawButton({
       id: "howto_play",
-      x: px + pw - 260,
+      x: px + pw - 266,
       y: py + ph - 74,
-      w: 220,
+      w: 224,
       h: 48,
       label: "START MISSION",
       variant: "primary",
       fontSize: 16,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         startLevel(currentLevelIndex);
@@ -1616,33 +1826,32 @@
   }
 
   function drawLevelsWindow() {
-    drawBackdropDim(0.76);
+    drawBackdropDim(0.7);
 
-    const pw = 1040;
-    const ph = 596;
+    const pw = 1048;
+    const ph = 602;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, C.panelBorder);
+    drawGlassPanel(px, py, pw, ph, C.panelBorder, 22);
 
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.mono}`;
-    ctx.fillText("G1209 // MISSION MATRIX", px + 40, py + 30);
+    ctx.fillText("G1209  •  MISSION MATRIX", px + 42, py + 30);
 
-    ctx.fillStyle = C.text;
-    ctx.font = `700 32px ${CFG.FONTS.display}`;
-    ctx.fillText("SELECT ECLIPSE LEVEL", px + 40, py + 50);
+    ctx.fillStyle = C.white;
+    ctx.font = `700 34px ${CFG.FONTS.display}`;
+    ctx.fillText("SELECT ECLIPSE LEVEL", px + 42, py + 50);
 
-    // 3x2 Level Grid
     const cols = 3;
-    const cardW = 304;
-    const cardH = 178;
-    const gapX = 24;
+    const cardW = 306;
+    const cardH = 180;
+    const gapX = 23;
     const gapY = 22;
-    const startX = px + 40;
-    const startY = py + 114;
+    const startX = px + 42;
+    const startY = py + 116;
 
     CFG.LEVELS.forEach((lvl, idx) => {
       const col = idx % cols;
@@ -1665,64 +1874,58 @@
         }
       });
 
-      ctx.save();
-      roundRectPath(x, y, cardW, cardH, 10);
-      ctx.fillStyle = hovered ? "rgba(26, 38, 66, 0.94)" : "rgba(14, 21, 38, 0.86)";
+      roundRectPath(ctx, x, y, cardW, cardH, 16);
+      ctx.fillStyle = hovered ? "rgba(30, 40, 68, 0.96)" : "rgba(15, 22, 40, 0.88)";
       ctx.fill();
       ctx.strokeStyle = hovered
         ? C.goldBright
         : saved.completed
-        ? "rgba(44, 230, 155, 0.45)"
-        : "rgba(141, 155, 184, 0.25)";
-      ctx.lineWidth = hovered ? 2 : 1.25;
+        ? "rgba(242, 193, 78, 0.52)"
+        : "rgba(248, 250, 252, 0.22)";
+      ctx.lineWidth = hovered ? 2.2 : 1.3;
       ctx.stroke();
 
-      // Top bar accent
-      ctx.fillStyle = hovered ? C.goldBright : saved.completed ? C.emerald : C.cyan;
-      ctx.fillRect(x + 16, y, 58, 3);
+      // Code pill
+      drawPill(x + 18, y + 16, lvl.code, C.goldBright, "rgba(242, 193, 78, 0.14)", "rgba(242, 193, 78, 0.4)");
 
-      // Code & stars
+      // Stars top-right
+      drawStars(x + cardW - 68, y + 28, saved.stars, 3, 7.5, 20);
+
+      // Level title
       ctx.textAlign = "left";
-      ctx.fillStyle = C.gold;
-      ctx.font = `700 12px ${CFG.FONTS.mono}`;
-      ctx.fillText(`${lvl.code}  •  ${lvl.tag}`, x + 18, y + 18);
-
-      drawStars(x + cardW - 66, y + 23, saved.stars, 3, 7, 19);
-
-      // Level Title
-      ctx.fillStyle = C.text;
-      ctx.font = `700 20px ${CFG.FONTS.display}`;
-      ctx.fillText(lvl.name, x + 18, y + 46);
+      ctx.textBaseline = "top";
+      ctx.fillStyle = C.white;
+      ctx.font = `700 22px ${CFG.FONTS.display}`;
+      ctx.fillText(lvl.name, x + 18, y + 52);
 
       // Description
+      ctx.fillStyle = C.textSoft;
+      ctx.font = `600 13px ${CFG.FONTS.display}`;
+      wrapText(lvl.description, x + 18, y + 84, cardW - 36, 18);
+
+      // Footer bar
+      ctx.fillStyle = "rgba(248, 250, 252, 0.12)";
+      ctx.fillRect(x + 18, y + 130, cardW - 36, 1);
+
       ctx.fillStyle = C.textMuted;
-      ctx.font = `500 13px ${CFG.FONTS.display}`;
-      wrapText(lvl.description, x + 18, y + 76, cardW - 36, 17);
-
-      // Stats footer
-      ctx.fillStyle = "rgba(255,255,255,0.06)";
-      ctx.fillRect(x + 18, y + 124, cardW - 36, 1);
-
-      ctx.fillStyle = C.cyan;
-      ctx.font = `600 11px ${CFG.FONTS.mono}`;
-      ctx.fillText(`${lvl.targetLocks} LOCKS  •  ${lvl.timeLimit}s  •  ${lvl.integrity} SEALS`, x + 18, y + 140);
+      ctx.font = `700 11px ${CFG.FONTS.mono}`;
+      ctx.fillText(`${lvl.targetLocks} LOCKS • ${lvl.timeLimit}s • ${lvl.integrity} SEALS`, x + 18, y + 146);
 
       ctx.textAlign = "right";
-      ctx.fillStyle = saved.bestScore > 0 ? C.goldBright : C.textDim;
-      ctx.fillText(saved.bestScore > 0 ? `BEST ${saved.bestScore.toLocaleString()}` : "LAUNCH →", x + cardW - 18, y + 140);
-      ctx.restore();
+      ctx.fillStyle = saved.bestScore > 0 ? C.goldBright : C.white;
+      ctx.fillText(saved.bestScore > 0 ? `BEST ${saved.bestScore.toLocaleString()}` : "LAUNCH →", x + cardW - 18, y + 146);
     });
 
-    // Bottom navigation
     drawButton({
       id: "levels_back",
-      x: px + 40,
+      x: px + 42,
       y: py + ph - 72,
-      w: 180,
+      w: 192,
       h: 46,
       label: "BACK TO MENU",
       variant: "ghost",
       fontSize: 15,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.MENU);
@@ -1730,97 +1933,92 @@
     });
 
     ctx.textAlign = "right";
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `600 12px ${CFG.FONTS.mono}`;
-    ctx.fillText(`TOTAL BEST: ${progress.bestTotal.toLocaleString()}`, px + pw - 42, py + ph - 52);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(`TOTAL BEST: ${progress.bestTotal.toLocaleString()}`, px + pw - 42, py + ph - 49);
   }
 
   function drawWinWindow() {
-    drawBackdropDim(0.66);
+    drawBackdropDim(0.58);
 
-    const pw = 660;
-    const ph = 520;
+    const pw = 668;
+    const ph = 528;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, "rgba(245, 185, 66, 0.55)");
+    drawGlassPanel(px, py, pw, ph, "rgba(242, 193, 78, 0.72)", 24);
 
     const cx = W / 2;
-    ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
 
-    ctx.fillStyle = C.emerald;
+    ctx.fillStyle = C.goldBright;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
     ctx.fillText(`${run.level.code}  •  TOTALITY ACHIEVED`, cx, py + 34);
 
-    ctx.fillStyle = C.goldBright;
-    ctx.shadowColor = "rgba(245, 185, 66, 0.5)";
-    ctx.shadowBlur = 22;
-    ctx.font = `700 46px ${CFG.FONTS.display}`;
+    ctx.fillStyle = C.white;
+    ctx.font = `700 48px ${CFG.FONTS.display}`;
     ctx.fillText("MISSION WIN", cx, py + 58);
-    ctx.shadowBlur = 0;
 
-    drawStars(cx - 38, py + 132, run.starsEarned, 3, 14, 38);
+    drawStars(cx - 42, py + 132, run.starsEarned, 3, 15, 42);
 
     if (run.isNewBest) {
-      ctx.fillStyle = C.cyan;
-      ctx.font = `700 12px ${CFG.FONTS.mono}`;
+      ctx.fillStyle = C.goldBright;
+      ctx.font = `700 13px ${CFG.FONTS.mono}`;
       ctx.fillText("★ NEW LEVEL BEST ★", cx, py + 162);
     }
 
-    // Score Breakdown Grid
     const totalClicks = run.perfects + run.goods + run.misses;
     const acc = totalClicks > 0 ? Math.round(((run.perfects + run.goods) / totalClicks) * 100) : 100;
 
     const stats = [
       ["FINAL SCORE", run.score.toLocaleString(), C.goldBright],
-      ["ACCURACY", `${acc}%`, C.cyan],
-      ["MAX COMBO", `${run.maxCombo}x`, C.emerald],
-      ["PERFECT / GOOD / MISS", `${run.perfects} / ${run.goods} / ${run.misses}`, C.text],
-      ["TIME BONUS", `+${run.timeBonus}`, C.cyan],
-      ["SEAL BONUS", `+${run.integrityBonus}`, C.gold]
+      ["ACCURACY", `${acc}%`, C.white],
+      ["MAX COMBO", `${run.maxCombo}x`, C.gold],
+      ["PERFECT / GOOD / MISS", `${run.perfects} / ${run.goods} / ${run.misses}`, C.white],
+      ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
+      ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
     ];
 
     const bx = px + 56;
     const by = py + 194;
-    const bw = 264;
-    const bh = 62;
+    const bw = 268;
+    const bh = 66;
     stats.forEach((s, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const sx = bx + col * (bw + 20);
       const sy = by + row * (bh + 12);
 
-      roundRectPath(sx, sy, bw, bh, 8);
-      ctx.fillStyle = "rgba(18, 28, 50, 0.72)";
+      roundRectPath(ctx, sx, sy, bw, bh, 14);
+      ctx.fillStyle = "rgba(18, 26, 46, 0.8)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
       ctx.lineWidth = 1;
       ctx.stroke();
 
       ctx.textAlign = "left";
       ctx.fillStyle = C.textMuted;
-      ctx.font = `600 11px ${CFG.FONTS.mono}`;
-      ctx.fillText(s[0], sx + 16, sy + 12);
+      ctx.font = `700 11px ${CFG.FONTS.display}`;
+      ctx.fillText(s[0], sx + 18, sy + 12);
 
       ctx.fillStyle = s[2];
-      ctx.font = `700 22px ${CFG.FONTS.mono}`;
-      ctx.fillText(s[1], sx + 16, sy + 30);
+      ctx.font = `700 24px ${CFG.FONTS.mono}`;
+      ctx.fillText(s[1], sx + 18, sy + 30);
     });
-    ctx.restore();
 
-    // Action Buttons
     const hasNext = currentLevelIndex < CFG.LEVELS.length - 1;
     drawButton({
       id: "win_next",
       x: px + 56,
-      y: py + ph - 90,
-      w: 220,
+      y: py + ph - 86,
+      w: 224,
       h: 50,
       label: hasNext ? "NEXT LEVEL" : "PLAY AGAIN",
       variant: "primary",
       fontSize: 17,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         startLevel(hasNext ? currentLevelIndex + 1 : 0);
@@ -1829,25 +2027,27 @@
 
     drawButton({
       id: "win_retry",
-      x: px + 290,
-      y: py + ph - 90,
+      x: px + 294,
+      y: py + ph - 86,
       w: 112,
       h: 50,
       label: "RETRY (R)",
       variant: "secondary",
       fontSize: 14,
+      radius: 12,
       onClick: () => restartCurrentLevel()
     });
 
     drawButton({
       id: "win_levels",
-      x: px + 414,
-      y: py + ph - 90,
-      w: 94,
+      x: px + 418,
+      y: py + ph - 86,
+      w: 96,
       h: 50,
       label: "LEVELS",
       variant: "ghost",
       fontSize: 14,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.LEVELS);
@@ -1856,13 +2056,14 @@
 
     drawButton({
       id: "win_menu",
-      x: px + 520,
-      y: py + ph - 90,
-      w: 84,
+      x: px + 526,
+      y: py + ph - 86,
+      w: 86,
       h: 50,
       label: "MENU",
       variant: "ghost",
       fontSize: 14,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.MENU);
@@ -1871,94 +2072,90 @@
   }
 
   function drawLoseWindow() {
-    drawBackdropDim(0.72);
+    drawBackdropDim(0.66);
 
-    const pw = 620;
-    const ph = 460;
+    const pw = 628;
+    const ph = 468;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, "rgba(255, 68, 102, 0.55)");
+    drawGlassPanel(px, py, pw, ph, "rgba(240, 92, 111, 0.6)", 24);
 
     const cx = W / 2;
-    ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
 
     ctx.fillStyle = C.crimson;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.loseReason || "SIGNAL LOST", cx, py + 38);
+    ctx.fillText(run.loseReason || "SIGNAL LOST", cx, py + 36);
 
-    ctx.fillStyle = "#ff8fa3";
-    ctx.shadowColor = "rgba(255, 68, 102, 0.45)";
-    ctx.shadowBlur = 20;
-    ctx.font = `700 46px ${CFG.FONTS.display}`;
-    ctx.fillText("ECLIPSE LOST", cx, py + 64);
-    ctx.shadowBlur = 0;
+    ctx.fillStyle = C.white;
+    ctx.font = `700 48px ${CFG.FONTS.display}`;
+    ctx.fillText("ECLIPSE LOST", cx, py + 62);
 
-    ctx.fillStyle = C.textMuted;
-    ctx.font = `500 15px ${CFG.FONTS.display}`;
+    ctx.fillStyle = C.gold;
+    ctx.font = `700 16px ${CFG.FONTS.display}`;
     ctx.fillText(`${run.level.code} — ${run.level.name}`, cx, py + 124);
 
-    // Run Summary
     const totalClicks = run.perfects + run.goods + run.misses;
     const acc = totalClicks > 0 ? Math.round(((run.perfects + run.goods) / totalClicks) * 100) : 0;
 
     const stats = [
       ["LOCKS SYNCED", `${run.locks} / ${run.level.targetLocks}`, C.goldBright],
-      ["SCORE", run.score.toLocaleString(), C.text],
-      ["ACCURACY", `${acc}%`, C.cyan],
-      ["MAX COMBO", `${run.maxCombo}x`, C.amber]
+      ["SCORE", run.score.toLocaleString(), C.white],
+      ["ACCURACY", `${acc}%`, C.white],
+      ["MAX COMBO", `${run.maxCombo}x`, C.gold]
     ];
 
     const bx = px + 56;
     const by = py + 174;
-    const bw = 244;
-    const bh = 68;
+    const bw = 248;
+    const bh = 70;
     stats.forEach((s, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
       const sx = bx + col * (bw + 20);
       const sy = by + row * (bh + 14);
-      roundRectPath(sx, sy, bw, bh, 8);
-      ctx.fillStyle = "rgba(28, 16, 26, 0.72)";
+      roundRectPath(ctx, sx, sy, bw, bh, 14);
+      ctx.fillStyle = "rgba(26, 16, 26, 0.78)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 68, 102, 0.22)";
+      ctx.strokeStyle = "rgba(240, 92, 111, 0.28)";
       ctx.lineWidth = 1;
       ctx.stroke();
 
       ctx.textAlign = "left";
       ctx.fillStyle = C.textMuted;
-      ctx.font = `600 11px ${CFG.FONTS.mono}`;
-      ctx.fillText(s[0], sx + 16, sy + 13);
+      ctx.font = `700 11px ${CFG.FONTS.display}`;
+      ctx.fillText(s[0], sx + 18, sy + 13);
 
       ctx.fillStyle = s[2];
-      ctx.font = `700 24px ${CFG.FONTS.mono}`;
-      ctx.fillText(s[1], sx + 16, sy + 32);
+      ctx.font = `700 26px ${CFG.FONTS.mono}`;
+      ctx.fillText(s[1], sx + 18, sy + 32);
     });
-    ctx.restore();
 
     drawButton({
       id: "lose_retry",
       x: px + 56,
-      y: py + ph - 92,
-      w: 224,
+      y: py + ph - 88,
+      w: 228,
       h: 50,
       label: "RETRY LEVEL (R)",
       variant: "primary",
       fontSize: 16,
+      radius: 12,
       onClick: () => restartCurrentLevel()
     });
 
     drawButton({
       id: "lose_levels",
-      x: px + 298,
-      y: py + ph - 92,
+      x: px + 302,
+      y: py + ph - 88,
       w: 132,
       h: 50,
       label: "LEVELS",
       variant: "secondary",
       fontSize: 15,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.LEVELS);
@@ -1967,13 +2164,14 @@
 
     drawButton({
       id: "lose_menu",
-      x: px + 446,
-      y: py + ph - 92,
-      w: 118,
+      x: px + 450,
+      y: py + ph - 88,
+      w: 122,
       h: 50,
       label: "MENU",
       variant: "ghost",
       fontSize: 15,
+      radius: 12,
       onClick: () => {
         Sound.uiClick();
         setState(STATES.MENU);
@@ -1994,9 +2192,9 @@
         else ctx.lineTo(x, y);
       }
       ctx.closePath();
-      ctx.fillStyle = i < filled ? C.goldBright : "rgba(141, 155, 184, 0.22)";
+      ctx.fillStyle = i < filled ? C.gold : "rgba(248, 250, 252, 0.16)";
       ctx.fill();
-      ctx.strokeStyle = i < filled ? C.gold : "rgba(141, 155, 184, 0.3)";
+      ctx.strokeStyle = i < filled ? C.goldBright : "rgba(248, 250, 252, 0.28)";
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
@@ -2020,76 +2218,63 @@
   }
 
   function drawEffects() {
-    // Shockwaves
     for (const s of shockwaves) {
       const t = 1 - s.life / s.maxLife;
       const r = lerp(s.radius, s.targetRadius, 1 - Math.pow(1 - t, 3));
-      ctx.save();
-      ctx.globalAlpha = (1 - t) * 0.85;
+      ctx.globalAlpha = (1 - t) * 0.8;
       ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width * (1 - t * 0.7);
+      ctx.lineWidth = s.width * (1 - t * 0.65);
       ctx.beginPath();
       ctx.arc(D.CENTER_X, D.CENTER_Y, Math.max(2, r), 0, TAU);
       ctx.stroke();
-      ctx.restore();
     }
 
-    // Particles
     for (const p of particles) {
-      ctx.save();
-      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      const t = clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = t;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * (0.4 + 0.6 * (p.life / p.maxLife)), 0, TAU);
+      ctx.arc(p.x, p.y, p.r * (0.45 + 0.55 * t), 0, TAU);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    // Floating combat/timing callouts
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     for (const f of floaters) {
       const a = clamp(f.life / f.maxLife, 0, 1);
-      ctx.save();
       ctx.globalAlpha = a;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = `700 20px ${CFG.FONTS.display}`;
+      ctx.font = `700 22px ${CFG.FONTS.display}`;
       ctx.fillStyle = f.color;
-      ctx.shadowColor = f.color;
-      ctx.shadowBlur = 12;
       ctx.fillText(f.text, f.x, f.y);
       if (f.subtext) {
-        ctx.shadowBlur = 0;
-        ctx.font = `700 13px ${CFG.FONTS.mono}`;
-        ctx.fillStyle = C.text;
-        ctx.fillText(f.subtext, f.x, f.y + 18);
+        ctx.font = `700 14px ${CFG.FONTS.mono}`;
+        ctx.fillStyle = C.white;
+        ctx.fillText(f.subtext, f.x, f.y + 20);
       }
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    // Full-screen hit/totality flash
     if (flashAlpha > 0 && flashColor) {
-      ctx.save();
       ctx.globalAlpha = flashAlpha;
       ctx.fillStyle = flashColor;
       ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+      ctx.globalAlpha = 1;
     }
   }
 
   /* ------------------------------------------------------------------
-   * Master Render Frame
+   * Master Render Loop (60FPS Target, Zero Images)
    * ------------------------------------------------------------------ */
   function render() {
     buttons = [];
 
     ctx.save();
     if (shakeMag > 0.2) {
-      const sx = (Math.random() - 0.5) * shakeMag * 2;
-      const sy = (Math.random() - 0.5) * shakeMag * 2;
-      ctx.translate(sx, sy);
+      ctx.translate((Math.random() - 0.5) * shakeMag * 2, (Math.random() - 0.5) * shakeMag * 2);
     }
 
-    drawBackground();
+    drawObservatoryBackground();
     drawTachometer(state === STATES.PLAY);
 
     if (state === STATES.PLAY) {
@@ -2106,26 +2291,17 @@
 
     ctx.restore();
 
-    // Update cursor style based on hover or play state
-    if (pointer.hoveredId) {
-      canvas.style.cursor = "pointer";
-    } else if (state === STATES.PLAY) {
-      canvas.style.cursor = "crosshair";
-    } else {
-      canvas.style.cursor = "default";
-    }
+    canvas.style.cursor = pointer.hoveredId ? "pointer" : state === STATES.PLAY ? "crosshair" : "default";
   }
 
   /* ------------------------------------------------------------------
-   * Input Handling (Mouse Click + Hover + R Restart + Convenience Keys)
+   * Input Handling
    * ------------------------------------------------------------------ */
   function toCanvasCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = W / rect.width;
-    const scaleY = H / rect.height;
     return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY
+      x: (clientX - rect.left) * (W / rect.width),
+      y: (clientY - rect.top) * (H / rect.height)
     };
   }
 
@@ -2157,7 +2333,6 @@
     updateHover(pos.x, pos.y);
     Sound.ensure();
 
-    // Check interactive window buttons first (highest z-order first)
     for (let i = buttons.length - 1; i >= 0; i--) {
       const btn = buttons[i];
       if (hitRect(pos.x, pos.y, btn)) {
@@ -2166,7 +2341,6 @@
       }
     }
 
-    // Gameplay click anywhere on the canvas locks the gate
     if (state === STATES.PLAY) {
       handlePlayClick();
     }
@@ -2205,7 +2379,7 @@
   });
 
   /* ------------------------------------------------------------------
-   * Main Game Loop (Guaranteed dt <= 0.05s)
+   * Main Game Loop (dt <= 0.05s)
    * ------------------------------------------------------------------ */
   function frame(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
