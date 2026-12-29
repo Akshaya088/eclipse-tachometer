@@ -909,8 +909,8 @@
       spawnFloater(
         target.x,
         target.y - target.radius - 10,
+        "x2 ECLIPSE",
         `+${shadowCoolBonus}`,
-        "2x SHADOW!",
         C.goldBright
       );
       if (isPairOnlyMode() && run.score >= run.level.targetScore) {
@@ -919,8 +919,13 @@
       }
     }
 
+    // Cyan spark burst + gentle expanding ring on every dial click / cool
+    spawnBurst(target.x, target.y, "#38e2ff", 14, 65, 195, 0.48);
+    spawnBurst(target.x, target.y, "#c8f8ff", 6, 40, 130, 0.36);
+    spawnShockwave(target.radius * 0.72, target.radius + 36, "#38e2ff", 3, 0.42, target.x, target.y);
+
     Sound.coolVent();
-    spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", C.emerald);
+    spawnFloater(target.x, target.y - target.radius + 14, `-${Math.round(amount)} RPM`, "COOLING", "#38e2ff");
     if (!isTriangleMode() && !isQuadMode() && !isFinaleMode() && others[0]) {
       spawnFloater(others[0].x, others[0].y - others[0].radius + 18, `-${Math.round(sharedRelief)} RPM`, "LINK RELIEF", C.emerald);
     }
@@ -955,6 +960,7 @@
   };
 
   let particles = [];
+  let steamPuffs = [];
   let shockwaves = [];
   let floaters = [];
 
@@ -1107,6 +1113,7 @@
     energyLink.sparkTimer = 0;
     linkSparks = [];
     goldenSparkles = [];
+    steamPuffs = [];
     particles = [];
     shockwaves = [];
     floaters = [];
@@ -1153,8 +1160,22 @@
     spawnBurst(px, py, color, count, 70, 300, 0.54);
   }
 
-  function spawnShockwave(radius, targetRadius, color, width = 4, life = 0.45) {
-    shockwaves.push({ radius, targetRadius, color, width, life, maxLife: life });
+  function spawnShockwave(radius, targetRadius, color, width = 4, life = 0.45, x = D.CENTER_X, y = D.CENTER_Y) {
+    shockwaves.push({ x, y, radius, targetRadius, color, width, life, maxLife: life });
+  }
+
+  function spawnRedSteamPuff(x, y) {
+    if (steamPuffs.length >= 42) return;
+    steamPuffs.push({
+      x: x + (Math.random() - 0.5) * 32,
+      y: y - 18 + (Math.random() - 0.5) * 14,
+      vx: (Math.random() - 0.5) * 26,
+      vy: -36 - Math.random() * 28,
+      r: 7 + Math.random() * 6,
+      grow: 22 + Math.random() * 14,
+      life: 0.72 + Math.random() * 0.36,
+      maxLife: 1.08
+    });
   }
 
   function spawnFloater(x, y, text, subtext, color) {
@@ -1242,8 +1263,8 @@
       if (inShadow) run.shadowBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_PERFECT;
-      shakeMag = 6.5;
-      triggerFlash(C.goldBright, inShadow || inPenumbra ? 0.28 : 0.2);
+      // Gentle expanding ring on dial click (no screen shake unless a dial overloads)
+      triggerFlash(C.goldBright, inShadow || inPenumbra ? 0.24 : 0.16);
       Sound.lockPerfect(run.combo);
       spawnArcSparks(run.needleAngle, C.goldBright, inShadow || inPenumbra ? 32 : 24);
       spawnArcSparks(run.needleAngle, C.white, 10);
@@ -1252,7 +1273,7 @@
       spawnFloater(
         hitX,
         hitY - 12,
-        inShadow ? "2x SHADOW PERFECT!" : inPenumbra ? "PERFECT • PENUMBRA!" : "PERFECT",
+        inShadow ? "x2 ECLIPSE" : inPenumbra ? "x2 ECLIPSE" : "PERFECT",
         `+${pts}`,
         C.goldBright
       );
@@ -1272,15 +1293,14 @@
       if (inShadow) run.shadowBonuses += 1;
 
       hitstop = CFG.SCORING.HITSTOP_GOOD;
-      shakeMag = 3;
-      triggerFlash(inShadow || inPenumbra ? C.goldBright : C.white, 0.14);
+      triggerFlash(inShadow || inPenumbra ? C.goldBright : C.white, 0.12);
       Sound.lockGood(run.combo);
       spawnArcSparks(run.needleAngle, inShadow || inPenumbra ? C.goldBright : C.white, 18);
       spawnShockwave(D.RING_RADIUS - 4, D.OUTER_RADIUS + 40, inShadow || inPenumbra ? C.goldBright : C.white, 3, 0.36);
       spawnFloater(
         hitX,
         hitY - 10,
-        inShadow ? "2x SHADOW BONUS!" : inPenumbra ? "PENUMBRA BONUS!" : "LOCKED",
+        inShadow ? "x2 ECLIPSE" : inPenumbra ? "x2 ECLIPSE" : "LOCKED",
         `+${pts}`,
         inShadow || inPenumbra ? C.goldBright : C.white
       );
@@ -1293,8 +1313,9 @@
       run.shotHistory.push(inRedline ? "R" : "M");
 
       hitstop = CFG.SCORING.HITSTOP_MISS;
-      shakeMag = inRedline ? 13 : 9;
-      triggerFlash(C.crimson, inRedline ? 0.28 : 0.2);
+      // Only trigger tiny shake if player hit a redline overload
+      if (inRedline) shakeMag = 4.2;
+      triggerFlash(C.crimson, inRedline ? 0.24 : 0.16);
       Sound.miss(inRedline);
       spawnArcSparks(run.needleAngle, C.crimson, inRedline ? 24 : 15);
       spawnShockwave(D.RING_RADIUS, D.RING_RADIUS + 48, C.crimson, 3.5, 0.34);
@@ -1362,7 +1383,7 @@
     saveProgress();
 
     totalityFlare = 1.0;
-    shakeMag = 9;
+    // Keep victory calm and clean (no shake except dial overload)
     triggerFlash(C.goldBright, 0.42);
     spawnBurst(D.CENTER_X, D.CENTER_Y, C.goldBright, 48, 120, 440, 1.05);
     spawnBurst(D.CENTER_X, D.CENTER_Y, C.white, 24, 90, 340, 0.88);
@@ -1374,8 +1395,9 @@
 
   function triggerLose(reason) {
     run.loseReason = reason;
-    shakeMag = 12;
-    triggerFlash(C.crimson, 0.36);
+    // Tiny screen shake specifically when a dial overloads
+    shakeMag = run.overheatedDial ? 4.8 : 2.6;
+    triggerFlash(C.crimson, 0.32);
     spawnShockwave(D.RING_RADIUS, D.CORE_RADIUS - 24, C.crimson, 4.5, 0.6);
     Sound.lose();
     setState(STATES.LOSE);
@@ -1402,6 +1424,16 @@
       p.vy *= damp;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update rising red steam puffs from redlining dials
+    for (let i = steamPuffs.length - 1; i >= 0; i--) {
+      const sp = steamPuffs[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.r += sp.grow * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) steamPuffs.splice(i, 1);
     }
 
     for (let i = shockwaves.length - 1; i >= 0; i--) {
@@ -1576,9 +1608,19 @@
       Sound.redlinePulse(warnIntensity);
     }
 
-    // Detect if any dial stays pinned in severe overheat (>= 98 RPM) for 2.2s -> trigger LOSE naming that dial
+    // Detect redline steam puffs & severe overheat (>= 98 RPM for 2.2s -> LOSE naming dial)
     for (let i = 0; i < activeDials.length; i++) {
       const d = activeDials[i];
+      if (d.getZone() === "REDLINE") {
+        // Gentle rising red steam puffs while a dial hits redline
+        if (Math.random() < dt * 11) {
+          spawnRedSteamPuff(d.x, d.y);
+        }
+        // Subtle tiny screen shake only when a dial is overloading near max
+        if (d.rpm >= 92) {
+          shakeMag = Math.max(shakeMag, 2.2 + ((d.rpm - 92) / 8) * 1.8);
+        }
+      }
       if (d.rpm >= 98) {
         run.overheatTimers[i] += dt;
         if (run.overheatTimers[i] >= 2.2) {
@@ -4760,6 +4802,17 @@
   }
 
   function drawEffects() {
+    // Rising soft red steam puffs when a dial hits redline
+    for (const sp of steamPuffs) {
+      const t = clamp(sp.life / sp.maxLife, 0, 1);
+      ctx.globalAlpha = t * 0.38;
+      ctx.fillStyle = "#ff5872";
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     for (const s of shockwaves) {
       const t = 1 - s.life / s.maxLife;
       const r = lerp(s.radius, s.targetRadius, 1 - Math.pow(1 - t, 3));
@@ -4767,7 +4820,7 @@
       ctx.strokeStyle = s.color;
       ctx.lineWidth = s.width * (1 - t * 0.65);
       ctx.beginPath();
-      ctx.arc(D.CENTER_X, D.CENTER_Y, Math.max(2, r), 0, TAU);
+      ctx.arc(s.x !== undefined ? s.x : D.CENTER_X, s.y !== undefined ? s.y : D.CENTER_Y, Math.max(2, r), 0, TAU);
       ctx.stroke();
     }
 
