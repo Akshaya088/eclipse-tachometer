@@ -732,11 +732,53 @@
 
   let linkSparks = [];
 
+  function isCenteredPairMode() {
+    return state === STATES.PLAY && Boolean(run.level && run.level.centeredPairMode);
+  }
+
+  function applyFlywheelLayout(level) {
+    if (level && level.centeredPairMode) {
+      // Level 1: 2 big coupled dials framed cleanly right in the center
+      flywheel.x = 416;
+      flywheel.y = 398;
+      flywheel.radius = 124;
+      flywheel.panelBounds = { x: 256, y: 214, w: 320, h: 356 };
+
+      partnerFlywheel.x = W - 416;
+      partnerFlywheel.y = 398;
+      partnerFlywheel.radius = 124;
+      partnerFlywheel.panelBounds = { x: W - 576, y: 214, w: 320, h: 356 };
+    } else {
+      // Levels 2–5: symmetrical side flywheels flanking the central eclipse dial
+      flywheel.x = CFG.FLYWHEEL.CENTER_X;
+      flywheel.y = CFG.FLYWHEEL.CENTER_Y;
+      flywheel.radius = CFG.FLYWHEEL.RADIUS;
+      flywheel.panelBounds = { x: 28, y: 108, w: 298, h: 320 };
+
+      partnerFlywheel.x = CFG.FLYWHEEL.PARTNER_X;
+      partnerFlywheel.y = CFG.FLYWHEEL.PARTNER_Y;
+      partnerFlywheel.radius = CFG.FLYWHEEL.RADIUS;
+      partnerFlywheel.panelBounds = { x: W - 326, y: 108, w: 298, h: 320 };
+    }
+  }
+
   function getLinkGeometry() {
     const ax = flywheel.x + flywheel.radius + 10;
     const ay = flywheel.y;
     const bx = partnerFlywheel.x - partnerFlywheel.radius - 10;
     const by = partnerFlywheel.y;
+    if (run.level && run.level.centeredPairMode) {
+      return {
+        ax,
+        ay,
+        bx,
+        by,
+        conduits: [
+          { sy: ay - 22, c1x: 590, c1y: ay - 46, c2x: 690, c2y: by - 46, ey: by - 22 },
+          { sy: ay + 22, c1x: 590, c1y: ay + 46, c2x: 690, c2y: by + 46, ey: by + 22 }
+        ]
+      };
+    }
     const conduits = [
       { sy: ay - 26, c1x: 430, c1y: 170, c2x: 850, c2y: 170, ey: by - 26 },
       { sy: ay + 26, c1x: 430, c1y: 446, c2x: 850, c2y: 446, ey: by + 26 }
@@ -903,9 +945,18 @@
     }
     currentLevelIndex = clamped;
     run = createEmptyRun(targetLvl);
-    const baseSpin = CFG.FLYWHEEL.BASE_SPIN_RATE + clamped * CFG.FLYWHEEL.SPIN_RATE_STEP;
-    flywheel.reset(baseSpin, CFG.FLYWHEEL.START_RPM);
-    partnerFlywheel.reset(baseSpin * 0.94, CFG.FLYWHEEL.PARTNER_START_RPM);
+    applyFlywheelLayout(targetLvl);
+    const baseSpin = targetLvl.flywheelSpinRate !== undefined
+      ? targetLvl.flywheelSpinRate
+      : CFG.FLYWHEEL.BASE_SPIN_RATE + clamped * CFG.FLYWHEEL.SPIN_RATE_STEP;
+    const startA = targetLvl.flywheelStartRpm !== undefined
+      ? targetLvl.flywheelStartRpm
+      : CFG.FLYWHEEL.START_RPM;
+    const startB = targetLvl.partnerStartRpm !== undefined
+      ? targetLvl.partnerStartRpm
+      : CFG.FLYWHEEL.PARTNER_START_RPM;
+    flywheel.reset(baseSpin, startA);
+    partnerFlywheel.reset(baseSpin * 0.94, startB);
     energyLink.stress = 0;
     energyLink.flowDir = 0;
     energyLink.heatTransfer = 0;
@@ -1018,8 +1069,9 @@
     const hitX = D.CENTER_X + Math.cos(run.needleAngle) * D.RING_RADIUS;
     const hitY = D.CENTER_Y + Math.sin(run.needleAngle) * D.RING_RADIUS;
 
-    // Check if timed inside the sweeping penumbra shadow arc for bonus points (with generous padding)
-    const inPenumbra = Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5 + pad * 0.6;
+    // Check if timed inside the sweeping penumbra shadow arc for bonus points (disabled when shadowsEnabled === false)
+    const shadowsOn = run.level.shadowsEnabled !== false;
+    const inPenumbra = shadowsOn && Math.abs(angleDiff(run.needleAngle, run.penumbraAngle)) <= run.penumbraArc * 0.5 + pad * 0.6;
     const penumbraBonus = inPenumbra ? CFG.SCORING.PENUMBRA_BONUS : 0;
 
     let inRedline = false;
@@ -1336,7 +1388,7 @@
       if (sp.life <= 0) linkSparks.splice(i, 1);
     }
 
-    // Award +10 score periodically while BOTH dials stay safe (or primary safe)
+    // Award +10 score periodically while BOTH dials stay in the SAFE zone
     if (flywheel.getZone() === "SAFE" && partnerFlywheel.getZone() === "SAFE") {
       run.safeZoneTimer += dt;
       if (run.safeZoneTimer >= CFG.SCORING.SAFE_ZONE_INTERVAL) {
@@ -1345,11 +1397,16 @@
         run.score += CFG.SCORING.SAFE_ZONE_SCORE;
         spawnFloater(
           D.CENTER_X,
-          D.CENTER_Y - D.OUTER_RADIUS + 8,
+          run.level.centeredPairMode ? 248 : D.CENTER_Y - D.OUTER_RADIUS + 8,
           `+${CFG.SCORING.SAFE_ZONE_SCORE}`,
           "SAFE ZONE",
           C.emerald
         );
+        // On Level 1 (centered pair mode), reaching target score (100) wins immediately & unlocks Level 2
+        if (run.level.centeredPairMode && run.score >= run.level.targetScore) {
+          triggerWin();
+          return;
+        }
       }
     } else {
       run.safeZoneTimer = 0;
@@ -1568,8 +1625,8 @@
     ctx.arc(cx, cy, D.RING_RADIUS, 0, TAU);
     ctx.stroke();
 
-    // Sweeping Penumbra Shadow Sweep Bonus Arc (time locks inside for +100 bonus)
-    if (isPlayMode) {
+    // Sweeping Penumbra Shadow Sweep Bonus Arc (hidden on levels with shadowsEnabled: false)
+    if (isPlayMode && run.level.shadowsEnabled !== false) {
       const ps = run.penumbraAngle - run.penumbraArc * 0.5;
       const pe = run.penumbraAngle + run.penumbraArc * 0.5;
       ctx.strokeStyle = `rgba(190, 205, 238, ${0.14 + pulse * 0.07})`;
@@ -2229,7 +2286,136 @@
     ctx.restore();
   }
 
+  function drawCenteredPairPlayHUD() {
+    drawTopHUDBar();
+    drawTideBanner();
+
+    // Soft penumbra/shadow-free golden backdrop behind the centered paired dials
+    const bgGlow = ctx.createRadialGradient(W / 2, 398, 40, W / 2, 398, 380);
+    bgGlow.addColorStop(0, "rgba(242, 193, 78, 0.14)");
+    bgGlow.addColorStop(0.6, "rgba(248, 250, 252, 0.04)");
+    bgGlow.addColorStop(1, "rgba(5, 8, 17, 0)");
+    ctx.fillStyle = bgGlow;
+    ctx.beginPath();
+    ctx.arc(W / 2, 398, 380, 0, TAU);
+    ctx.fill();
+
+    // Left Coupled Dial Panel (centered pair)
+    const pa = flywheel.panelBounds;
+    drawGlassPanel(
+      pa.x,
+      pa.y,
+      pa.w,
+      pa.h,
+      flywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorder,
+      22
+    );
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = flywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+    ctx.font = `700 13px ${CFG.FONTS.display}`;
+    ctx.fillText("DIAL A  •  KEY 1", pa.x + 22, pa.y + 18);
+    ctx.textAlign = "right";
+    ctx.fillStyle = C.crimson;
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
+    ctx.fillText("RL 85", pa.x + pa.w - 22, pa.y + 19);
+    ctx.textAlign = "left";
+    flywheel.draw(ctx, elapsedTime);
+
+    // Right Coupled Dial Panel (centered pair)
+    const pb = partnerFlywheel.panelBounds;
+    drawGlassPanel(
+      pb.x,
+      pb.y,
+      pb.w,
+      pb.h,
+      partnerFlywheel.getZone() === "REDLINE" ? "rgba(240, 92, 111, 0.72)" : C.panelBorder,
+      22
+    );
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = partnerFlywheel.getZone() === "REDLINE" ? "#ff8899" : C.gold;
+    ctx.font = `700 13px ${CFG.FONTS.display}`;
+    ctx.fillText("DIAL B  •  KEY 2", pb.x + 22, pb.y + 18);
+    ctx.textAlign = "right";
+    ctx.fillStyle = C.crimson;
+    ctx.font = `700 12px ${CFG.FONTS.mono}`;
+    ctx.fillText("RL 85", pb.x + pb.w - 22, pb.y + 19);
+    ctx.textAlign = "left";
+    partnerFlywheel.draw(ctx, elapsedTime);
+
+    // Draw the glowing energy link cleanly on top of the panel margins between both dials
+    drawEnergyLinks();
+
+    // Short glowing beginner hint pill below the coupled dials
+    const hintText = run.level.hint || "Click or press 1-2 to cool!";
+    const hw = 440;
+    const hh = 50;
+    const hx = (W - hw) / 2;
+    const hy = 600;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 3.8);
+
+    roundRectPath(ctx, hx, hy, hw, hh, 25);
+    ctx.fillStyle = "rgba(10, 15, 29, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = `rgba(242, 193, 78, ${0.52 + pulse * 0.36})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = C.goldBright;
+    ctx.font = `700 20px ${CFG.FONTS.display}`;
+    ctx.fillText(hintText, W / 2, hy + hh / 2 + 1);
+
+    // Subtle sub-caption reminding about target score & safe zone
+    ctx.fillStyle = C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      `KEEP BOTH DIALS SAFE (+10 PTS)  •  HIT ${run.level.targetScore} TO UNLOCK LEVEL 2`,
+      W / 2,
+      674
+    );
+
+    // Compact bottom-right navigation buttons for Level 1
+    drawButton({
+      id: "hud_levels",
+      x: W - 266,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "LEVELS",
+      variant: "secondary",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.LEVELS);
+      }
+    });
+    drawButton({
+      id: "hud_menu",
+      x: W - 144,
+      y: 650,
+      w: 112,
+      h: 40,
+      label: "MENU",
+      variant: "ghost",
+      fontSize: 13,
+      radius: 12,
+      onClick: () => {
+        Sound.uiClick();
+        setState(STATES.MENU);
+      }
+    });
+  }
+
   function drawPlayHUD() {
+    if (isCenteredPairMode()) {
+      drawCenteredPairPlayHUD();
+      return;
+    }
+
     // --- CLEAN TOP HUD BAR (away from both dials) ---
     drawTopHUDBar();
 
@@ -3496,12 +3682,13 @@
 
     drawObservatoryBackground();
     if (state === STATES.PLAY) {
-      drawEnergyLinks();
-    }
-    drawTachometer(state === STATES.PLAY);
-
-    if (state === STATES.PLAY) {
+      if (!isCenteredPairMode()) {
+        drawEnergyLinks();
+        drawTachometer(true);
+      }
       drawPlayHUD();
+    } else {
+      drawTachometer(false);
     }
 
     drawEffects();
@@ -3581,6 +3768,11 @@
         coolFlywheel(partnerFlywheel, CFG.FLYWHEEL.COOL_PER_CLICK);
         return;
       }
+      if (isCenteredPairMode()) {
+        // Forgiving beginner mode: clicking anywhere gently cools both dials
+        coolFlywheel(flywheel, 8);
+        return;
+      }
       handlePlayClick();
     }
   });
@@ -3613,7 +3805,15 @@
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       if (state === STATES.PLAY) {
         e.preventDefault();
-        handlePlayClick(Number(key) - 1);
+        if (isCenteredPairMode()) {
+          // On Level 1, 1 cools Dial A, 2 cools Dial B, 3-4 also help smoothly
+          const idx = Number(key) - 1;
+          const target = idx % 2 === 0 ? flywheel : partnerFlywheel;
+          coolFlywheel(target, CFG.FLYWHEEL.COOL_PER_CLICK);
+          run.keyFlash[idx] = 1.0;
+        } else {
+          handlePlayClick(Number(key) - 1);
+        }
       }
       return;
     }
