@@ -55,6 +55,11 @@
       SPIN_RATE_STEP: 0.9
     },
 
+    TIDE: {
+      WARN_BEFORE_FLIP: 2.0,   // glow banner 2 seconds before tide reverses
+      PULL_SMOOTHING: 5.5
+    },
+
     COLORS: {
       bg: "#050811",
       bgMid: "#0b1224",
@@ -135,7 +140,9 @@
         gateDriftSpeed: 0,
         redlineCount: 0,
         redlineArc: 0,
-        redlineSpeed: 0
+        redlineSpeed: 0,
+        tideSpeed: 0.18,
+        tideFlipInterval: 9.0
       },
       {
         id: 2,
@@ -160,7 +167,9 @@
         gateDriftSpeed: 0,
         redlineCount: 0,
         redlineArc: 0,
-        redlineSpeed: 0
+        redlineSpeed: 0,
+        tideSpeed: 0.26,
+        tideFlipInterval: 8.0
       },
       {
         id: 3,
@@ -185,7 +194,9 @@
         gateDriftSpeed: 0.32,
         redlineCount: 1,
         redlineArc: 0.28,
-        redlineSpeed: -0.45
+        redlineSpeed: -0.45,
+        tideSpeed: 0.34,
+        tideFlipInterval: 7.2
       },
       {
         id: 4,
@@ -210,7 +221,9 @@
         gateDriftSpeed: -0.28,
         redlineCount: 1,
         redlineArc: 0.30,
-        redlineSpeed: 0.62
+        redlineSpeed: 0.62,
+        tideSpeed: 0.44,
+        tideFlipInterval: 6.4
       },
       {
         id: 5,
@@ -235,7 +248,9 @@
         gateDriftSpeed: 0.38,
         redlineCount: 2,
         redlineArc: 0.24,
-        redlineSpeed: -0.78
+        redlineSpeed: -0.78,
+        tideSpeed: 0.56,
+        tideFlipInterval: 5.6
       }
     ]
   };

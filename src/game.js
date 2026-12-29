@@ -107,6 +107,13 @@
 
     coolVent() {
       this.tone({ freq: 520, endFreq: 260, duration: 0.12, type: "sine", gain: 0.075 });
+    },
+
+    tideFlip(isFlood) {
+      const f1 = isFlood ? 330 : 392;
+      const f2 = isFlood ? 440 : 293.66;
+      this.tone({ freq: f1, endFreq: f2, duration: 0.22, type: "sine", gain: 0.085 });
+      this.tone({ freq: f2, duration: 0.18, type: "triangle", gain: 0.05, delay: 0.06 });
     }
   };
 
@@ -761,10 +768,15 @@
 
       redlines,
 
-      // Tide (Ebb pulls left / CCW, Flood pulls right / CW)
-      tidePhase: 0,
-      tidePull: 0, // < 0 Ebb (left), > 0 Flood (right)
-      tideStrength: 0.14 + (level.id - 1) * 0.09,
+      // Tide system (flips cleanly between EBB ← and FLOOD → using src/config.js speeds)
+      tideState: "EBB",
+      tideDir: -1, // -1 EBB (left), +1 FLOOD (right)
+      tideSpeed: level.tideSpeed,
+      tideFlipInterval: level.tideFlipInterval,
+      tideTimer: level.tideFlipInterval,
+      tidePull: -level.tideSpeed,
+      tideWaveOffset: 0,
+      tideFlipFlash: 0,
 
       // Penumbra shadow sweep bonus arc (generous width for easy bonus timing)
       penumbraAngle: normalizeAngle(Math.PI * 0.35),
@@ -1154,9 +1166,19 @@
       ? 1 + Math.sin(elapsedTime * run.level.surgeFreq) * run.level.surgeAmp
       : 1;
 
-    // Tide oscillation: Ebb pulls left (negative), Flood pulls right (positive)
-    run.tidePhase += dt * 0.72;
-    run.tidePull = Math.sin(run.tidePhase) * run.tideStrength;
+    // Tide system: flips cleanly between EBB (left) and FLOOD (right)
+    run.tideTimer -= dt;
+    if (run.tideTimer <= 0) {
+      run.tideDir *= -1;
+      run.tideState = run.tideDir < 0 ? "EBB" : "FLOOD";
+      run.tideTimer = run.tideFlipInterval;
+      run.tideFlipFlash = 1.0;
+      Sound.tideFlip(run.tideState === "FLOOD");
+    }
+    const targetPull = run.tideDir * run.tideSpeed;
+    run.tidePull = lerp(run.tidePull, targetPull, Math.min(1, dt * CFG.TIDE.PULL_SMOOTHING));
+    run.tideWaveOffset += run.tideDir * (1.8 + run.tideSpeed * 4.2) * dt;
+    if (run.tideFlipFlash > 0) run.tideFlipFlash = Math.max(0, run.tideFlipFlash - dt * 2.5);
 
     run.instantSpeed = run.speed * surge;
     const angularDelta = (run.direction * run.instantSpeed + run.tidePull) * dt;
@@ -1363,11 +1385,11 @@
     ctx.arc(cx, cy, D.OUTER_RADIUS - 8, 0, TAU);
     ctx.stroke();
 
-    // Cardinal brass compass markers + numbered 1-4 cool/align nodes
+    // Diagonal brass compass markers + numbered 1-4 cool/align nodes (clear of top Tide banner)
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (let i = 0; i < 4; i++) {
-      const a = -Math.PI / 2 + i * (Math.PI / 2);
+      const a = -Math.PI * 0.75 + i * (Math.PI / 2);
       const cos = Math.cos(a);
       const sin = Math.sin(a);
       const flash = isPlayMode ? run.keyFlash[i] : 0;
@@ -1846,9 +1868,12 @@
     ctx.fillStyle = C.crimson;
     ctx.fillText(String(run.misses), W - 114, 244);
 
+    // --- TOP CENTER: Tide Banner (Animated Wave Arrow + Countdown Bar + 2s Glow Warning) ---
+    drawTideBanner();
+
     // --- BOTTOM RIGHT: Controls & Quick Actions ---
     drawGlassPanel(W - 326, 520, 298, 170, C.panelBorder, 18);
-    const tideIsEbb = run.tidePull < 0;
+    const tideIsEbb = run.tideState === "EBB";
     ctx.fillStyle = C.gold;
     ctx.font = `700 12px ${CFG.FONTS.display}`;
     ctx.fillText("CONTROLS  •  TIDE", W - 306, 538);
@@ -1905,6 +1930,125 @@
         setState(STATES.MENU);
       }
     });
+  }
+
+  function drawTideBanner() {
+    const bw = 412;
+    const bh = 68;
+    const bx = (W - bw) / 2;
+    const by = 22;
+    const isEbb = run.tideState === "EBB";
+    const warnThreshold = CFG.TIDE.WARN_BEFORE_FLIP;
+    const isWarning = run.tideTimer <= warnThreshold;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 11.5);
+    const ratio = clamp(run.tideTimer / run.tideFlipInterval, 0, 1);
+
+    const accent = isWarning ? C.amber : isEbb ? C.white : C.goldBright;
+    const waveColor = isWarning ? C.goldBright : isEbb ? "#dbeafe" : C.gold;
+
+    ctx.save();
+
+    // Soft layered glow halo 2 seconds before tide reverses (no heavy shadowBlur)
+    if (isWarning || run.tideFlipFlash > 0) {
+      const glowStrength = isWarning ? 0.28 + pulse * 0.34 : run.tideFlipFlash * 0.45;
+      const glowColor = isWarning ? "245, 158, 11" : "242, 193, 78";
+      roundRectPath(ctx, bx - 10, by - 10, bw + 20, bh + 20, 24);
+      ctx.strokeStyle = `rgba(${glowColor}, ${glowStrength * 0.42})`;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      roundRectPath(ctx, bx - 4, by - 4, bw + 8, bh + 8, 20);
+      ctx.strokeStyle = `rgba(${glowColor}, ${glowStrength * 0.78})`;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // Banner glass shell
+    roundRectPath(ctx, bx, by, bw, bh, 16);
+    ctx.fillStyle = isWarning
+      ? `rgba(${Math.round(lerp(18, 42, pulse))}, ${Math.round(lerp(16, 26, pulse))}, 24, 0.94)`
+      : "rgba(10, 15, 29, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = isWarning
+      ? C.goldBright
+      : isEbb
+      ? "rgba(248, 250, 252, 0.38)"
+      : "rgba(242, 193, 78, 0.56)";
+    ctx.lineWidth = isWarning ? 2.4 : 1.5;
+    ctx.stroke();
+
+    // Top row: Left label (EBB / FLOOD) | Center animated wave arrow | Right countdown text
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = accent;
+    ctx.font = `700 18px ${CFG.FONTS.display}`;
+    ctx.fillText(isEbb ? "EBB TIDE" : "FLOOD TIDE", bx + 20, by + 26);
+
+    // Animated sine wave + marching chevron arrow in center
+    const wx = bx + 148;
+    const wy = by + 26;
+    const ww = 122;
+    const dir = isEbb ? -1 : 1;
+
+    ctx.strokeStyle = waveColor;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      const px = wx + t * ww;
+      const py = wy + Math.sin(t * Math.PI * 3.5 - run.tideWaveOffset) * 6.5;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Marching wave arrows showing pull direction (← left for EBB, → right for FLOOD)
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.2;
+    for (let k = 0; k < 3; k++) {
+      const travel = (((elapsedTime * 1.45) + k / 3) % 1);
+      const ax = isEbb ? wx + ww - travel * ww : wx + travel * ww;
+      const alpha = Math.sin(travel * Math.PI);
+      ctx.globalAlpha = 0.25 + alpha * 0.75;
+      ctx.beginPath();
+      ctx.moveTo(ax - dir * 5, wy - 6);
+      ctx.lineTo(ax + dir * 2, wy);
+      ctx.lineTo(ax - dir * 5, wy + 6);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Right countdown readout
+    ctx.textAlign = "right";
+    ctx.fillStyle = isWarning ? C.goldBright : C.textSoft;
+    ctx.font = `700 13px ${CFG.FONTS.mono}`;
+    ctx.fillText(
+      isWarning ? `FLIP ${run.tideTimer.toFixed(1)}s!` : `${run.tideTimer.toFixed(1)}s`,
+      bx + bw - 20,
+      by + 26
+    );
+
+    // Bottom countdown bar before next tide flip
+    const barX = bx + 20;
+    const barY = by + bh - 17;
+    const barW = bw - 40;
+    const barH = 8;
+    roundRectPath(ctx, barX, barY, barW, barH, 4);
+    ctx.fillStyle = "rgba(248, 250, 252, 0.14)";
+    ctx.fill();
+
+    if (ratio > 0.01) {
+      roundRectPath(ctx, barX, barY, Math.max(8, barW * ratio), barH, 4);
+      ctx.fillStyle = isWarning
+        ? pulse > 0.5 ? C.goldBright : C.amber
+        : isEbb
+        ? C.white
+        : C.gold;
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   function drawHexPip(cx, cy, r, active) {
@@ -3016,6 +3160,11 @@
       targetScore: run.level.targetScore,
       flywheelRpm: flywheel.rpm,
       flywheelZone: flywheel.getZone(),
+      tideState: run.tideState,
+      tideDir: run.tideDir,
+      tideSpeed: run.tideSpeed,
+      tideTimer: run.tideTimer,
+      tideWarning: run.tideTimer <= CFG.TIDE.WARN_BEFORE_FLIP,
       locks: run.locks,
       targetLocks: run.level.targetLocks,
       integrity: run.integrity,
