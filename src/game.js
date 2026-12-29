@@ -1113,6 +1113,9 @@
       misses: 0,
       shotHistory: [],
       loseReason: "",
+      overheatedDial: "",
+      overheatTimers: [0, 0, 0, 0],
+      peakRpmReached: 0,
       starsEarned: 0,
       timeBonus: 0,
       integrityBonus: 0,
@@ -1621,6 +1624,27 @@
     }
 
     const peakRpm = Math.max(...activeDials.map((d) => d.rpm));
+    if (peakRpm > run.peakRpmReached) run.peakRpmReached = peakRpm;
+
+    // Detect if any dial stays pinned in severe overheat (>= 98 RPM) for 2.2s -> trigger LOSE naming that dial
+    for (let i = 0; i < activeDials.length; i++) {
+      const d = activeDials[i];
+      if (d.rpm >= 98) {
+        run.overheatTimers[i] += dt;
+        if (run.overheatTimers[i] >= 2.2) {
+          const dialNames = isSplitLaneMode()
+            ? ["LEFT DIAL (KEY 1)", "RIGHT DIAL (KEY 3)"]
+            : isCenteredPairMode()
+            ? ["DIAL A (KEY 1)", "DIAL B (KEY 2)"]
+            : [`DIAL ${i + 1} (KEY ${i + 1})`, `DIAL ${i + 1} (KEY ${i + 1})`, `DIAL ${i + 1} (KEY ${i + 1})`, `DIAL ${i + 1} (KEY ${i + 1})`];
+          run.overheatedDial = dialNames[i] || `DIAL ${i + 1}`;
+          triggerLose(`${run.overheatedDial} OVERHEATED`);
+          return;
+        }
+      } else {
+        run.overheatTimers[i] = Math.max(0, run.overheatTimers[i] - dt * 1.6);
+      }
+    }
     const stressTarget = clamp((peakRpm - 30) / (flywheel.maxRpm - 30), 0, 1);
     energyLink.stress = lerp(energyLink.stress, stressTarget, Math.min(1, dt * 6));
     energyLink.flowDir = flowDir;
@@ -4416,15 +4440,14 @@
 
   function drawWinWindow() {
     const isGameComplete = run.level.id === CFG.LEVELS.length;
-    drawBackdropDim(isGameComplete ? 0.64 : 0.58);
+    drawBackdropDim(isGameComplete ? 0.66 : 0.6);
 
-    const pw = isGameComplete ? 720 : 668;
-    const ph = isGameComplete ? 548 : 528;
+    const pw = isGameComplete ? 720 : 684;
+    const ph = isGameComplete ? 556 : 536;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
     if (isGameComplete) {
-      // Celebratory golden halo behind the full Game Complete panel
       const gHalo = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 460);
       gHalo.addColorStop(0, "rgba(255, 224, 125, 0.28)");
       gHalo.addColorStop(0.55, "rgba(242, 193, 78, 0.12)");
@@ -4435,78 +4458,103 @@
       ctx.fill();
     }
 
-    drawGlassPanel(px, py, pw, ph, isGameComplete ? C.goldBright : "rgba(242, 193, 78, 0.72)", 24);
+    drawGlassPanel(px, py, pw, ph, isGameComplete ? C.goldBright : "rgba(242, 193, 78, 0.78)", 24);
 
     const cx = W / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
 
-    ctx.fillStyle = isGameComplete ? C.goldBright : C.goldBright;
+    ctx.fillStyle = C.goldBright;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
     ctx.fillText(
       isGameComplete
         ? "★  G1209 ECLIPSE TACHOMETER  •  ALL 5 LEVELS CLEARED  ★"
-        : `${run.level.code}  •  TOTALITY ACHIEVED`,
+        : `${run.level.code}  •  ${run.level.name}`,
       cx,
-      py + 34
+      py + 30
     );
 
     ctx.fillStyle = isGameComplete ? C.goldBright : C.white;
-    ctx.font = `700 ${isGameComplete ? 52 : 48}px ${CFG.FONTS.display}`;
-    ctx.fillText(isGameComplete ? "GAME COMPLETE" : "MISSION WIN", cx, py + 58);
+    ctx.font = `700 ${isGameComplete ? 50 : 46}px ${CFG.FONTS.display}`;
+    ctx.fillText(isGameComplete ? "GAME COMPLETE" : "WIN!", cx, py + 54);
 
-    drawStars(cx - 42, py + 132, run.starsEarned, 3, 15, 42);
+    drawStars(cx - 42, py + 124, run.starsEarned, 3, 15, 42);
 
+    // Highlighted "LEVEL X UNLOCKED!" banner pill whenever a new level opens
     if (isGameComplete) {
-      ctx.fillStyle = C.emerald;
-      ctx.font = `700 14px ${CFG.FONTS.mono}`;
-      ctx.fillText("OBSERVATORY SYNCHRONIZED — MASTER OF TOTALITY!", cx, py + 162);
-    } else if (run.unlockedNextLevel > 0) {
-      ctx.fillStyle = C.emerald;
+      roundRectPath(ctx, cx - 220, py + 150, 440, 34, 17);
+      ctx.fillStyle = "rgba(58, 214, 163, 0.18)";
+      ctx.fill();
+      ctx.strokeStyle = C.emerald;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#a8ffdf";
       ctx.font = `700 13px ${CFG.FONTS.mono}`;
-      ctx.fillText(`LEVEL ${run.unlockedNextLevel} UNLOCKED!`, cx, py + 162);
+      ctx.fillText("OBSERVATORY SYNCHRONIZED — ALL LEVELS COMPLETE!", cx, py + 167);
+    } else if (run.unlockedNextLevel > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 7);
+      roundRectPath(ctx, cx - 170, py + 148, 340, 36, 18);
+      ctx.fillStyle = `rgba(58, 214, 163, ${0.18 + pulse * 0.14})`;
+      ctx.fill();
+      ctx.strokeStyle = C.emerald;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#b8ffe5";
+      ctx.font = `700 15px ${CFG.FONTS.display}`;
+      ctx.fillText(`★  LEVEL ${run.unlockedNextLevel} UNLOCKED!  ★`, cx, py + 166);
     } else if (run.isNewBest) {
+      roundRectPath(ctx, cx - 140, py + 150, 280, 32, 16);
+      ctx.fillStyle = "rgba(242, 193, 78, 0.16)";
+      ctx.fill();
+      ctx.strokeStyle = C.goldBright;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textBaseline = "middle";
       ctx.fillStyle = C.goldBright;
       ctx.font = `700 13px ${CFG.FONTS.mono}`;
-      ctx.fillText("★ NEW LEVEL BEST ★", cx, py + 162);
+      ctx.fillText("★ NEW BEST SCORE ★", cx, py + 166);
     }
 
-    const totalClicks = run.perfects + run.goods + run.misses;
-    const acc = totalClicks > 0 ? Math.round(((run.perfects + run.goods) / totalClicks) * 100) : 100;
+    ctx.textBaseline = "top";
+    const lvlSaved = progress.levels[String(run.level.id)] || { bestScore: run.score };
 
+    // Clean, balanced stat grid explicitly showing SCORE and TARGET SCORE
     const stats = isGameComplete
       ? [
-          ["LEVEL 5 SCORE", run.score.toLocaleString(), C.goldBright],
-          ["CAMPAIGN TOTAL", progress.bestTotal.toLocaleString(), C.white],
+          ["SCORE", run.score.toLocaleString(), C.goldBright],
+          ["TARGET SCORE", run.level.targetScore.toLocaleString(), C.emerald],
+          ["BEST SCORE", lvlSaved.bestScore.toLocaleString(), C.white],
+          ["CAMPAIGN TOTAL", progress.bestTotal.toLocaleString(), C.goldBright],
           ["MAX SAFE STREAK", `${run.maxSafeStreak}x`, C.emerald],
-          ["LEVELS CLEARED", `${CFG.LEVELS.length} / ${CFG.LEVELS.length}`, C.gold],
-          ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
-          ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
+          ["LEVELS CLEARED", `${CFG.LEVELS.length} / ${CFG.LEVELS.length}`, C.gold]
         ]
       : [
-          ["FINAL SCORE", run.score.toLocaleString(), C.goldBright],
-          ["ACCURACY", `${acc}%`, C.white],
-          ["MAX COMBO", `${run.maxCombo}x`, C.gold],
-          ["PERFECT / GOOD / MISS", `${run.perfects} / ${run.goods} / ${run.misses}`, C.white],
+          ["SCORE", run.score.toLocaleString(), C.goldBright],
+          ["TARGET SCORE", run.level.targetScore.toLocaleString(), C.emerald],
+          ["BEST SCORE", lvlSaved.bestScore.toLocaleString(), C.white],
           ["TIME BONUS", `+${run.timeBonus}`, C.textSoft],
-          ["SEAL BONUS", `+${run.integrityBonus}`, C.goldBright]
+          ["SEAL BONUS", `+${run.integrityBonus}`, C.gold],
+          ["MAX SAFE STREAK", `${run.maxSafeStreak}x`, C.emerald]
         ];
 
-    const bx = px + 56;
-    const by = py + 194;
-    const bw = 268;
+    const bw = 276;
     const bh = 66;
+    const gapX = 20;
+    const bx = px + (pw - (bw * 2 + gapX)) / 2;
+    const by = py + 198;
     stats.forEach((s, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      const sx = bx + col * (bw + 20);
+      const sx = bx + col * (bw + gapX);
       const sy = by + row * (bh + 12);
 
       roundRectPath(ctx, sx, sy, bw, bh, 14);
-      ctx.fillStyle = "rgba(18, 26, 46, 0.8)";
+      ctx.fillStyle = "rgba(18, 26, 46, 0.84)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(248, 250, 252, 0.14)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = i < 2 ? "rgba(242, 193, 78, 0.34)" : "rgba(248, 250, 252, 0.14)";
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
       ctx.textAlign = "left";
@@ -4520,10 +4568,12 @@
     });
 
     const hasNext = currentLevelIndex < CFG.LEVELS.length - 1;
+    const btnY = py + ph - 82;
+    const startBtnX = px + (pw - 572) / 2;
     drawButton({
       id: "win_next",
-      x: px + 56,
-      y: py + ph - 86,
+      x: startBtnX,
+      y: btnY,
       w: 224,
       h: 50,
       label: hasNext ? "NEXT LEVEL" : "PLAY AGAIN",
@@ -4538,9 +4588,9 @@
 
     drawButton({
       id: "win_retry",
-      x: px + 294,
-      y: py + ph - 86,
-      w: 112,
+      x: startBtnX + 238,
+      y: btnY,
+      w: 118,
       h: 50,
       label: "RETRY (R)",
       variant: "secondary",
@@ -4551,9 +4601,9 @@
 
     drawButton({
       id: "win_levels",
-      x: px + 418,
-      y: py + ph - 86,
-      w: 96,
+      x: startBtnX + 370,
+      y: btnY,
+      w: 102,
       h: 50,
       label: "LEVELS",
       variant: "ghost",
@@ -4567,8 +4617,8 @@
 
     drawButton({
       id: "win_menu",
-      x: px + 526,
-      y: py + ph - 86,
+      x: startBtnX + 486,
+      y: btnY,
       w: 86,
       h: 50,
       label: "MENU",
@@ -4583,14 +4633,14 @@
   }
 
   function drawLoseWindow() {
-    drawBackdropDim(0.66);
+    drawBackdropDim(0.68);
 
-    const pw = 628;
-    const ph = 468;
+    const pw = 660;
+    const ph = 492;
     const px = (W - pw) / 2;
     const py = (H - ph) / 2;
 
-    drawGlassPanel(px, py, pw, ph, "rgba(240, 92, 111, 0.6)", 24);
+    drawGlassPanel(px, py, pw, ph, "rgba(240, 92, 111, 0.72)", 24);
 
     const cx = W / 2;
     ctx.textAlign = "center";
@@ -4598,40 +4648,68 @@
 
     ctx.fillStyle = C.crimson;
     ctx.font = `700 13px ${CFG.FONTS.mono}`;
-    ctx.fillText(run.loseReason || "SIGNAL LOST", cx, py + 36);
+    ctx.fillText(`${run.level.code}  •  ${run.level.name}`, cx, py + 32);
 
     ctx.fillStyle = C.white;
     ctx.font = `700 48px ${CFG.FONTS.display}`;
-    ctx.fillText("ECLIPSE LOST", cx, py + 62);
+    ctx.fillText("LOSE", cx, py + 56);
 
-    ctx.fillStyle = C.gold;
-    ctx.font = `700 16px ${CFG.FONTS.display}`;
-    ctx.fillText(`${run.level.code} — ${run.level.name}`, cx, py + 124);
+    // Determine which dial overheated (explicit tracked dial or hottest active dial fallback)
+    const activeDials = getActiveFlywheels();
+    let hottestIdx = 0;
+    for (let i = 1; i < activeDials.length; i++) {
+      if (activeDials[i].rpm > activeDials[hottestIdx].rpm) hottestIdx = i;
+    }
+    const fallbackDialName = isSplitLaneMode()
+      ? (hottestIdx === 0 ? "LEFT DIAL (KEY 1)" : "RIGHT DIAL (KEY 3)")
+      : isCenteredPairMode()
+      ? (hottestIdx === 0 ? "DIAL A (KEY 1)" : "DIAL B (KEY 2)")
+      : `DIAL ${hottestIdx + 1} (KEY ${hottestIdx + 1})`;
+    const overheatLabel = run.overheatedDial || fallbackDialName;
 
-    const totalClicks = run.perfects + run.goods + run.misses;
-    const acc = totalClicks > 0 ? Math.round(((run.perfects + run.goods) / totalClicks) * 100) : 0;
+    // Prominent crimson overheat alert badge naming the exact dial
+    roundRectPath(ctx, cx - 224, py + 122, 448, 42, 21);
+    ctx.fillStyle = "rgba(240, 92, 111, 0.20)";
+    ctx.fill();
+    ctx.strokeStyle = C.crimson;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ff9eab";
+    ctx.font = `700 15px ${CFG.FONTS.display}`;
+    ctx.fillText(
+      run.overheatedDial
+        ? `OVERHEATED: ${run.overheatedDial}`
+        : `${run.loseReason || "SYSTEM OVERHEAT"}  •  HOTTEST: ${overheatLabel}`,
+      cx,
+      py + 143
+    );
+
+    ctx.textBaseline = "top";
+    const lvlSaved = progress.levels[String(run.level.id)] || { bestScore: 0 };
     const stats = [
-      ["LOCKS SYNCED", `${run.locks} / ${run.level.targetLocks}`, C.goldBright],
       ["SCORE", run.score.toLocaleString(), C.white],
-      ["ACCURACY", `${acc}%`, C.white],
-      ["MAX COMBO", `${run.maxCombo}x`, C.gold]
+      ["TARGET SCORE", run.level.targetScore.toLocaleString(), C.goldBright],
+      ["PEAK RPM", `${Math.round(Math.max(run.peakRpmReached, activeDials[hottestIdx].rpm))}%`, "#ff8899"],
+      ["BEST SCORE", lvlSaved.bestScore.toLocaleString(), C.gold]
     ];
 
-    const bx = px + 56;
-    const by = py + 174;
-    const bw = 248;
+    const bw = 264;
     const bh = 70;
+    const gapX = 20;
+    const bx = px + (pw - (bw * 2 + gapX)) / 2;
+    const by = py + 186;
     stats.forEach((s, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      const sx = bx + col * (bw + 20);
+      const sx = bx + col * (bw + gapX);
       const sy = by + row * (bh + 14);
       roundRectPath(ctx, sx, sy, bw, bh, 14);
-      ctx.fillStyle = "rgba(26, 16, 26, 0.78)";
+      ctx.fillStyle = "rgba(26, 16, 26, 0.80)";
       ctx.fill();
-      ctx.strokeStyle = "rgba(240, 92, 111, 0.28)";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(240, 92, 111, 0.30)";
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
       ctx.textAlign = "left";
@@ -4644,24 +4722,26 @@
       ctx.fillText(s[1], sx + 18, sy + 32);
     });
 
+    const btnY = py + ph - 88;
+    const startBtnX = px + (pw - 548) / 2;
     drawButton({
       id: "lose_retry",
-      x: px + 56,
-      y: py + ph - 88,
-      w: 228,
+      x: startBtnX,
+      y: btnY,
+      w: 236,
       h: 50,
-      label: "RETRY LEVEL (R)",
+      label: "RETRY (R)",
       variant: "primary",
-      fontSize: 16,
+      fontSize: 17,
       radius: 12,
       onClick: () => restartCurrentLevel()
     });
 
     drawButton({
       id: "lose_levels",
-      x: px + 302,
-      y: py + ph - 88,
-      w: 132,
+      x: startBtnX + 252,
+      y: btnY,
+      w: 150,
       h: 50,
       label: "LEVELS",
       variant: "secondary",
@@ -4675,9 +4755,9 @@
 
     drawButton({
       id: "lose_menu",
-      x: px + 450,
-      y: py + ph - 88,
-      w: 122,
+      x: startBtnX + 418,
+      y: btnY,
+      w: 130,
       h: 50,
       label: "MENU",
       variant: "ghost",
@@ -5036,6 +5116,8 @@
       goldenSparklesActive: run.goldenSparklesActive,
       goldenSparkleCount: goldenSparkles.length,
       tideBurstActive: run.tideBurstActive > 0,
+      overheatedDial: run.overheatedDial,
+      loseReason: run.loseReason,
       tideState: run.tideState,
       tideDir: run.tideDir,
       tideSpeed: run.tideSpeed,
