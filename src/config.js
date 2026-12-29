@@ -82,9 +82,9 @@
       panelInner: "rgba(248, 250, 252, 0.08)",
 
       text: "#f8fafc",
-      textSoft: "#dbe4f3",
-      textMuted: "#a4b3cd",
-      textDim: "#687896",
+      textSoft: "#e4ecf7",
+      textMuted: "#b6c4dc",
+      textDim: "#7e8faf",
 
       gold: "#f2c14e",
       goldBright: "#ffebb0",

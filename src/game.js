@@ -987,6 +987,31 @@
   }
 
   /* ------------------------------------------------------------------
+   * Apply LEVEL_TABLE starting values from src/config.js (single source of truth)
+   * ------------------------------------------------------------------ */
+  if (Array.isArray(CFG.LEVEL_TABLE)) {
+    CFG.LEVEL_TABLE.forEach((row) => {
+      const lvl = CFG.LEVELS.find((l) => l.id === row.id);
+      if (!lvl) return;
+      lvl.name = row.name;
+      lvl.targetScore = row.targetScore;
+      lvl.timeLimit = row.timeLimit;
+      lvl.flywheelSpinRate = row.spinRate;
+      lvl.flywheelStartRpm = row.startRpms[0];
+      lvl.partnerStartRpm = row.startRpms[1];
+      if (row.startRpms[2] !== undefined) lvl.thirdStartRpm = row.startRpms[2];
+      if (row.startRpms[3] !== undefined) lvl.fourthStartRpm = row.startRpms[3];
+      lvl.tideSpeed = row.tideSpeed;
+      lvl.tideFlipInterval = row.tideFlipInterval;
+      lvl.shadowsEnabled = row.shadowMode !== "none";
+      lvl.shadowSweepMode = row.shadowMode === "none" ? "horizontal" : row.shadowMode;
+      lvl.shadowSpeed = row.shadowSpeed;
+      lvl.shadowWidth = row.shadowWidth;
+      lvl.integrity = row.integrity;
+    });
+  }
+
+  /* ------------------------------------------------------------------
    * Core Game State
    * ------------------------------------------------------------------ */
   let state = STATES.MENU;
@@ -1436,9 +1461,9 @@
       completed: true
     };
 
-    // Unlock the next level in sequence and persist to localStorage
+    // Unlock ONLY the immediate next level in strict sequence (1->2->3->4->5)
     run.unlockedNextLevel = 0;
-    if (run.level.id < CFG.LEVELS.length && progress.unlockedLevel < run.level.id + 1) {
+    if (run.level.id < CFG.LEVELS.length && progress.unlockedLevel === run.level.id) {
       progress.unlockedLevel = run.level.id + 1;
       run.unlockedNextLevel = run.level.id + 1;
     }
@@ -4043,16 +4068,16 @@
     ctx.restore();
 
     ctx.fillStyle = C.textSoft;
-    ctx.font = `600 17px ${CFG.FONTS.display}`;
-    ctx.fillText("Click when the needle aligns with the eclipse gate to reach totality.", cx, 286);
+    ctx.font = `700 18px ${CFG.FONTS.display}`;
+    ctx.fillText("Keep the eclipse dials cool inside the safe zone to reach totality.", cx, 286);
 
-    // Clean Rounded Floating Button Stack
+    // Clean Rounded Floating Button Stack (balanced 14px spacing)
     drawGlassPanel(cx - 178, 336, 356, 234, C.panelBorder, 22);
 
     drawButton({
       id: "menu_play",
       x: cx - 150,
-      y: 360,
+      y: 358,
       w: 300,
       h: 60,
       label: "PLAY",
@@ -4069,12 +4094,12 @@
     drawButton({
       id: "menu_levels",
       x: cx - 150,
-      y: 436,
+      y: 432,
       w: 300,
-      h: 50,
+      h: 52,
       label: "LEVELS",
       variant: "secondary",
-      fontSize: 17,
+      fontSize: 18,
       radius: 12,
       onClick: () => {
         Sound.uiClick();
@@ -4087,10 +4112,10 @@
       x: cx - 150,
       y: 498,
       w: 300,
-      h: 48,
+      h: 50,
       label: "HOW TO PLAY",
       variant: "ghost",
-      fontSize: 16,
+      fontSize: 17,
       radius: 12,
       onClick: () => {
         Sound.uiClick();
@@ -5102,11 +5127,19 @@
    * ------------------------------------------------------------------ */
   function toCanvasCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
+    const rw = rect.width > 0 ? rect.width : W;
+    const rh = rect.height > 0 ? rect.height : H;
     return {
-      x: (clientX - rect.left) * (W / rect.width),
-      y: (clientY - rect.top) * (H / rect.height)
+      x: clamp((clientX - rect.left) * (W / rw), 0, W),
+      y: clamp((clientY - rect.top) * (H / rh), 0, H)
     };
   }
+
+  window.addEventListener("resize", () => {
+    pointer.down = false;
+    heldDial = null;
+    heldKeys.clear();
+  });
 
   function updateHover(x, y) {
     pointer.x = x;
